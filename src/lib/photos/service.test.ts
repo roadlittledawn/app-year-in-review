@@ -1,0 +1,263 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { placeName } from "./place";
+import { BadRequest, deletePhoto, editPhoto, getReview, getShow, NotFound, NotRevealed, presign, presignClip, saveClip, savePhoto, setReady, startShow, type ReviewState, type Services } from "./service";
+import type { PhotoRecord } from "./types";
+
+const ME = "me@example.com";
+const OTHER = "other@example.com";
+let saved: PhotoRecord[];
+let missing: string[];
+let removedFiles: string[];
+let state: ReviewState;
+let s: Services;
+
+beforeEach(() => {
+  saved = [];
+  missing = [];
+  removedFiles = [];
+  state = { ready: [], revealedAt: null };
+  const same = (p: PhotoRecord, q: Pick<PhotoRecord, "year" | "ownerEmail" | "fingerprint">) =>
+    p.year === q.year && p.ownerEmail === q.ownerEmail && p.fingerprint === q.fingerprint;
+  s = {
+    year: 2026,
+    contributors: [ME, OTHER],
+    reviews: {
+      get: async () => state,
+      setReady: async (_year, email, ready) => {
+        if (state.revealedAt) return false;
+        state.ready = [...state.ready.filter((e) => e !== email), ...(ready ? [email] : [])];
+        return true;
+      },
+      reveal: async (_year, everyone) => {
+        if (!state.revealedAt && !everyone.every((e) => state.ready.includes(e))) return false;
+        state.revealedAt ??= new Date();
+        return true;
+      },
+    },
+    repo: {
+      listAll: async (year) => saved.filter((p) => p.year === year),
+      listByOwner: async (year, ownerEmail) => saved.filter((p) => p.year === year && p.ownerEmail === ownerEmail),
+      countByOthers: async (year, ownerEmail) => saved.filter((p) => p.year === year && p.ownerEmail !== ownerEmail).length,
+      hasFingerprint: async (year, ownerEmail, fingerprint) => saved.some((p) => same(p, { year, ownerEmail, fingerprint })),
+      insert: async (photo) => {
+        if (saved.some((p) => p._id === photo._id || same(p, photo))) return false;
+        saved.push(photo);
+        return true;
+      },
+      findByFingerprint: async (year, ownerEmail, fingerprint) => saved.find((p) => same(p, { year, ownerEmail, fingerprint })) ?? null,
+      markClip: async (_year, ownerEmail, id) => {
+        const found = saved.find((p) => p._id === id && p.ownerEmail === ownerEmail);
+        return found ? Object.assign(found, { hasClip: true }) : null;
+      },
+      update: async (year, ownerEmail, id, change) => {
+        const found = saved.find((p) => p._id === id && p.year === year && p.ownerEmail === ownerEmail);
+        return found ? Object.assign(found, change) : null;
+      },
+      remove: async (year, ownerEmail, id) => {
+        const before = saved.length;
+        saved = saved.filter((p) => !(p._id === id && p.year === year && p.ownerEmail === ownerEmail));
+        return saved.length < before;
+      },
+      owns: async (year, ownerEmail, id) => saved.some((p) => p._id === id && p.year === year && p.ownerEmail === ownerEmail),
+    },
+    storage: {
+      uploadUrl: async (year, id, size) => `put:${year}/${id}/${size}`,
+      viewUrl: async (year, id, size) => `get:${year}/${id}/${size}`,
+      exists: async (_year, _id, size) => !missing.includes(size),
+      remove: async (_year, id) => void removedFiles.push(id),
+    },
+    findPlace: vi.fn(async () => "Portland, Oregon"),
+  };
+});
+
+const photo = (change: object = {}) => ({
+  id: crypto.randomUUID(),
+  fingerprint: crypto.randomUUID(),
+  takenAt: "2026-07-04T18:22:10",
+  caption: " Lake ",
+  lat: 45.5,
+  lng: -122.6,
+  ...change,
+});
+
+describe("uploads", () => {
+  it("gives an address for each size, and spots a photo already added", async () => {
+    const first = await presign(s, ME, { fingerprint: "a" });
+    expect(first).toMatchObject({ duplicate: false, urls: { thumb: expect.stringContaining("/thumb") } });
+    await savePhoto(s, ME, photo({ fingerprint: "a" }));
+    expect(await presign(s, ME, { fingerprint: "a" })).toEqual({ duplicate: true });
+    // Saying "duplicate" to the other person would give the photo away.
+    expect(await presign(s, OTHER, { fingerprint: "a" })).toMatchObject({ duplicate: false });
+  });
+
+  it("saves the details under the signed-in person, whatever the request says", async () => {
+    await savePhoto(s, ME, photo({ ownerEmail: OTHER, year: 1999 }));
+    expect(saved[0]).toMatchObject({
+      ownerEmail: ME,
+      year: 2026,
+      takenAt: "2026-07-04T18:22:10",
+      caption: "Lake",
+      place: "Portland, Oregon",
+    });
+  });
+
+  it("saves a photo that has no date, caption or location", async () => {
+    await savePhoto(s, ME, { id: crypto.randomUUID(), fingerprint: "bare" });
+    expect(saved[0]).toMatchObject({ takenAt: null, caption: null, place: null, lat: null });
+    expect(s.findPlace).not.toHaveBeenCalled();
+  });
+
+  it("refuses a photo whose files haven't all arrived", async () => {
+    missing = ["large"];
+    await expect(savePhoto(s, ME, photo())).rejects.toThrow("hasn't finished uploading");
+    expect(saved).toHaveLength(0);
+  });
+
+  it("returns null when the photo is already saved", async () => {
+    const same = photo();
+    expect(await savePhoto(s, ME, same)).not.toBeNull();
+    expect(await savePhoto(s, ME, same)).toBeNull();
+    expect(saved).toHaveLength(1);
+  });
+
+  it.each([
+    null,
+    [],
+    photo({ id: "../../other" }),
+    photo({ fingerprint: "" }),
+    photo({ takenAt: "yesterday" }),
+    photo({ takenAt: "2026-02-30T10:00:00" }),
+    photo({ caption: "x".repeat(501) }),
+    photo({ lat: 91 }),
+    photo({ lng: null }),
+    photo({ lat: "45" }),
+  ])("refuses a bad request (%#)", async (body) => {
+    await expect(savePhoto(s, ME, body)).rejects.toBeInstanceOf(BadRequest);
+  });
+});
+
+describe("Live Photo clips", () => {
+  it("attaches a clip to the matching photo, keeping its edits", async () => {
+    const mine = (await savePhoto(s, ME, photo({ fingerprint: "a" })))!;
+    await editPhoto(s, ME, mine.id, { caption: "Edited" });
+    expect(await presignClip(s, ME, { fingerprint: "a" })).toEqual({ status: "upload", url: `put:2026/${mine.id}/clip` });
+    expect(await saveClip(s, ME, { fingerprint: "a" })).toMatchObject({ id: mine.id, hasClip: true, caption: "Edited" });
+    expect(await presignClip(s, ME, { fingerprint: "a" })).toEqual({ status: "attached" });
+  });
+
+  it("never matches the other person's photo, or an unfinished upload", async () => {
+    await savePhoto(s, OTHER, photo({ fingerprint: "a" }));
+    expect(await presignClip(s, ME, { fingerprint: "a" })).toEqual({ status: "no-photo" });
+    await expect(saveClip(s, ME, { fingerprint: "a" })).rejects.toBeInstanceOf(NotFound);
+    missing = ["clip"];
+    await expect(saveClip(s, OTHER, { fingerprint: "a" })).rejects.toThrow("hasn't finished uploading");
+    expect(saved[0].hasClip).toBeUndefined();
+  });
+
+  it("is in the show only for photos that have one", async () => {
+    await savePhoto(s, ME, photo({ fingerprint: "a" }));
+    await savePhoto(s, ME, photo({ fingerprint: "b" }));
+    await saveClip(s, ME, { fingerprint: "a" });
+    state = { ready: [ME, OTHER], revealedAt: new Date() };
+    expect((await getShow(s)).slides.map((slide) => !!slide.urls.clip)).toEqual([true, false]);
+  });
+});
+
+describe("editing and deleting", () => {
+  it("changes only what was sent, and clears empty text", async () => {
+    const mine = (await savePhoto(s, ME, photo()))!;
+    expect(await editPhoto(s, ME, mine.id, { place: "Yosemite" })).toMatchObject({ place: "Yosemite", caption: "Lake" });
+    expect(await editPhoto(s, ME, mine.id, { caption: "  ", takenAt: null })).toMatchObject({ caption: null, takenAt: null });
+    expect(saved[0]).toMatchObject({ ownerEmail: ME, place: "Yosemite" });
+  });
+
+  it("refuses bad or empty changes, and ignores fields nobody may change", async () => {
+    const mine = (await savePhoto(s, ME, photo()))!;
+    await expect(editPhoto(s, ME, mine.id, { takenAt: "soon" })).rejects.toBeInstanceOf(BadRequest);
+    await expect(editPhoto(s, ME, mine.id, { ownerEmail: OTHER })).rejects.toBeInstanceOf(BadRequest);
+  });
+
+  it("can't touch the other person's photo, or tell that it exists", async () => {
+    const theirs = (await savePhoto(s, OTHER, photo()))!;
+    await expect(editPhoto(s, ME, theirs.id, { caption: "mine now" })).rejects.toBeInstanceOf(NotFound);
+    await expect(deletePhoto(s, ME, theirs.id)).rejects.toBeInstanceOf(NotFound);
+    expect(saved[0].caption).toBe("Lake");
+    expect(removedFiles).toEqual([]);
+  });
+
+  it("deletes the files and the details", async () => {
+    const mine = (await savePhoto(s, ME, photo()))!;
+    await deletePhoto(s, ME, mine.id);
+    expect(saved).toEqual([]);
+    expect(removedFiles).toEqual([mine.id]);
+  });
+});
+
+describe("getReview", () => {
+  it("shows my photos and only a count of the other person's", async () => {
+    await savePhoto(s, ME, photo({ caption: "mine" }));
+    await savePhoto(s, OTHER, photo({ caption: "secret", place: "Hidden Town" }));
+    const review = await getReview(s, ME);
+    expect(review.photos.map((p) => p.caption)).toEqual(["mine"]);
+    expect(review.otherCount).toBe(1);
+    const sent = JSON.stringify(review);
+    for (const secret of ["secret", "Hidden Town", OTHER, saved[1]._id]) expect(sent).not.toContain(secret);
+  });
+});
+
+describe("the reveal", () => {
+  const add = async () => {
+    await savePhoto(s, ME, photo({ caption: "mine" }));
+    await savePhoto(s, OTHER, photo({ caption: "secret", place: "Hidden Town", takenAt: "2026-03-03T03:03:03" }));
+  };
+
+  it("needs both people, and leaks nothing before that", async () => {
+    await add();
+    const theirs = saved[1]._id;
+    for (const ready of [[], [ME], [OTHER], [ME, OTHER]]) {
+      state = { ready, revealedAt: null };
+      await expect(getShow(s)).rejects.toBeInstanceOf(NotRevealed);
+      const sent = JSON.stringify(await getReview(s, ME));
+      for (const secret of ["secret", "Hidden Town", "2026-03-03", theirs, OTHER]) expect(sent).not.toContain(secret);
+    }
+  });
+
+  it("won't start until both are ready, and ready can be undone", async () => {
+    await expect(startShow(s, ME)).rejects.toThrow("both need to be ready");
+    expect(await setReady(s, ME, { ready: true })).toMatchObject({ meReady: true, otherReady: false });
+    expect(await getReview(s, OTHER)).toMatchObject({ meReady: false, otherReady: true });
+    await setReady(s, OTHER, { ready: true });
+    await setReady(s, ME, { ready: false });
+    await expect(startShow(s, OTHER)).rejects.toBeInstanceOf(BadRequest);
+    expect(state.revealedAt).toBeNull();
+  });
+
+  it("shows everyone's photos once started, and can't be undone", async () => {
+    await add();
+    await setReady(s, ME, { ready: true });
+    await setReady(s, OTHER, { ready: true });
+    expect(await startShow(s, OTHER)).toMatchObject({ revealed: true });
+    expect((await getShow(s)).slides.map((slide) => slide.caption)).toEqual(["mine", "secret"]);
+    expect(JSON.stringify(await getShow(s))).not.toContain("@");
+    await expect(setReady(s, ME, { ready: false })).rejects.toThrow("already started");
+    expect(await startShow(s, ME)).toMatchObject({ revealed: true });
+  });
+
+  it("refuses to start with only one contributor, and a bad ready value", async () => {
+    await expect(setReady(s, ME, { ready: "yes" })).rejects.toBeInstanceOf(BadRequest);
+    s.contributors = [ME];
+    state.ready = [ME];
+    await expect(startShow(s, ME)).rejects.toThrow("two people");
+    expect(await getReview(s, ME)).toMatchObject({ otherReady: false });
+  });
+});
+
+describe("placeName", () => {
+  it("names the town and region, never the street", () => {
+    const us = { Locality: "Portland", Region: { Name: "Oregon" }, Country: { Code2: "US", Name: "United States" }, Street: "Main St" };
+    expect(placeName(us)).toBe("Portland, Oregon");
+    expect(placeName({ Locality: "Lisbon", Country: { Code2: "PT", Name: "Portugal" } })).toBe("Lisbon, Portugal");
+    expect(placeName({ Locality: "Singapore", Country: { Code2: "SG", Name: "Singapore" } })).toBe("Singapore");
+    expect(placeName(undefined)).toBeNull();
+  });
+});
