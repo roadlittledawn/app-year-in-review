@@ -1,0 +1,34 @@
+import { NextResponse } from "next/server";
+import { getAuthState } from "@/lib/auth/current-user";
+import { reviewYear } from "@/lib/env";
+import { findPlace } from "./place";
+import { mongoPhotoRepo } from "./repo";
+import { BadRequest, type Services } from "./service";
+import { s3Storage } from "./storage";
+
+const headers = { "Cache-Control": "no-store" };
+const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers });
+
+/** Runs an API action as the signed-in contributor, never as anyone named in the request. */
+export async function handle(action: (services: Services, email: string) => Promise<unknown>): Promise<NextResponse> {
+  const auth = await getAuthState();
+  if (auth.status !== "ok") {
+    return auth.status === "anonymous" ? fail("Unauthorized", 401) : fail("Forbidden", 403);
+  }
+  try {
+    const services: Services = { year: reviewYear(), repo: mongoPhotoRepo, storage: s3Storage, findPlace };
+    return NextResponse.json(await action(services, auth.identity.email), { headers });
+  } catch (error) {
+    if (error instanceof BadRequest) return fail(error.message, 400);
+    console.error(error);
+    return fail("Something went wrong", 500);
+  }
+}
+
+export async function readJson(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    throw new BadRequest("Expected JSON");
+  }
+}

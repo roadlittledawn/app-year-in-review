@@ -25,24 +25,42 @@ function text(value: unknown): string | null {
 
 const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
-/** Reads date, caption and location from a photo. A file without metadata gives nulls. */
-export async function readMetadata(file: Blob | Uint8Array): Promise<PhotoMetadata> {
-  let tags: Record<string, Tags | undefined> = {};
+/**
+ * Some newer iPhone HEIC files are laid out in a way exifr can't follow. Their
+ * EXIF block is still there, so this finds it: "Exif", two zeros, then a TIFF header.
+ */
+export function findExifBlock(bytes: Uint8Array): Uint8Array | null {
+  for (let i = bytes.indexOf(0x45); i >= 0 && i < bytes.length - 10; i = bytes.indexOf(0x45, i + 1)) {
+    const isMarker = bytes[i + 1] === 0x78 && bytes[i + 2] === 0x69 && bytes[i + 3] === 0x66 && !bytes[i + 4] && !bytes[i + 5];
+    if (!isMarker) continue;
+    const [a, b, c, d] = bytes.subarray(i + 6, i + 10);
+    if ((a === 0x4d && b === 0x4d && c === 0 && d === 0x2a) || (a === 0x49 && b === 0x49 && c === 0x2a && d === 0)) {
+      return bytes.slice(i + 6);
+    }
+  }
+  return null;
+}
+
+const isHeic = (bytes: Uint8Array) => /^ftyp(heic|heix|mif1|msf1|heim|heis)/.test(String.fromCharCode(...bytes.subarray(4, 12)));
+
+async function readTags(source: Blob | Uint8Array): Promise<Record<string, Tags | undefined>> {
   try {
     // Loaded on first use: it looks for Node modules when rendered on the server.
     const { default: exifr } = await import("exifr");
-    tags =
-      (await exifr.parse(file, {
-        tiff: true,
-        exif: true,
-        gps: true,
-        iptc: true,
-        xmp: true,
-        mergeOutput: false,
-        reviveValues: false,
-      })) ?? {};
+    const options = { tiff: true, exif: true, gps: true, iptc: true, xmp: true, mergeOutput: false, reviveValues: false };
+    return (await exifr.parse(source, options)) ?? {};
   } catch {
-    // Unreadable metadata: the photo can still be shown.
+    return {}; // Unreadable metadata: the photo can still be shown.
+  }
+}
+
+/** Reads date, caption and location from a photo. A file without metadata gives nulls. */
+export async function readMetadata(file: Blob | Uint8Array): Promise<PhotoMetadata> {
+  let tags = await readTags(file);
+  if (!tags.exif) {
+    const bytes = file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : file;
+    const block = isHeic(bytes) ? findExifBlock(bytes) : null;
+    if (block) tags = { ...tags, ...(await readTags(block)) };
   }
   const { ifd0, exif, gps, iptc, dc, photoshop } = tags;
   const lat = number(gps?.latitude);

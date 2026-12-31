@@ -67,7 +67,7 @@ Every Dec 31 we watch a slideshow of our favorite photos of the year. A shared A
 
 ## Out of scope (GitHub issues)
 
-Multi-photo themes (mosaic, origami), tvOS app, music, family viewing link, videos, browsing several years.
+Multi-photo themes (mosaic, origami), Live Photo playback, tvOS app, music, family viewing link, videos, browsing several years.
 
 ## Design
 
@@ -108,7 +108,7 @@ Multi-photo themes (mosaic, origami), tvOS app, music, family viewing link, vide
 - [x] **2. feat(show): add slideshow player with local backup mode** (TV check pending)
   - Covers: R4, R11, R12, R13, R14, R15, R16, R17, R18, N2, N3, N7
   - Verify: sort, metadata and loading tests; a sped-up run of 300 generated large photos; manual: play your exported photos on the TV
-- [ ] **3. feat(photos): add uploads with date, caption and place**
+- [x] **3. feat(photos): add uploads with date, caption and place** (real upload and iPhone check pending)
   - Covers: R3, R4, N4, N5, N6
   - Verify: endpoint tests; manual: one photo from the iPhone keeps its date and place
 - [ ] **4. feat(photos): edit and delete own photos**

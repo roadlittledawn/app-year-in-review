@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { parseExifDate, readMetadata } from "./metadata";
+import { findExifBlock, parseExifDate, readMetadata } from "./metadata";
 
 const base = () => sharp({ create: { width: 40, height: 30, channels: 3, background: "#268" } }).jpeg();
 
@@ -40,5 +40,13 @@ describe("parseExifDate", () => {
   it("rejects blank camera dates", () => {
     expect(parseExifDate("0000:00:00 00:00:00")).toBeNull();
     expect(parseExifDate(undefined)).toBeNull();
+  });
+});
+
+describe("findExifBlock", () => {
+  it("finds the block after its marker, and ignores a marker with nothing behind it", () => {
+    const bytes = new TextEncoder().encode("ftypheic Exif\0\0nope Exif\0\0MM\0*rest");
+    expect(new TextDecoder().decode(findExifBlock(bytes)!)).toBe("MM\0*rest");
+    expect(findExifBlock(new TextEncoder().encode("Exif"))).toBeNull();
   });
 });

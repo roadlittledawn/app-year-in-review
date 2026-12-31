@@ -1,0 +1,91 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api } from "@/lib/auth/client";
+import type { MyPhoto, ReviewResponse } from "@/lib/photos/types";
+import { sortSlides } from "@/lib/show/slides";
+import { Uploader } from "./uploader";
+import { useUploads } from "./use-uploads";
+
+const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+// Stored without a time zone, so it's read and shown in the same one.
+const formatDate = (takenAt: string) => dateFormat.format(new Date(`${takenAt}Z`));
+
+function PhotoCard({ photo }: { photo: MyPhoto }) {
+  return (
+    <li>
+      <div className="aspect-square overflow-hidden rounded-lg bg-panel">
+        {/* Already sized for the grid, so next/image would only add a slower step. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={photo.thumbUrl} alt={photo.caption ?? ""} loading="lazy" decoding="async" className="size-full object-cover" />
+      </div>
+      <p className={`mt-2 text-sm ${photo.takenAt ? "" : "text-gold"}`}>
+        {photo.takenAt ? formatDate(photo.takenAt) : "No date"}
+      </p>
+      {photo.place && <p className="truncate text-sm text-muted">{photo.place}</p>}
+      {photo.caption && <p className="line-clamp-2 text-sm text-muted">{photo.caption}</p>}
+    </li>
+  );
+}
+
+export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
+  const [review, setReview] = useState<ReviewResponse | null>(null);
+  const [error, setError] = useState(false);
+
+  const load = useCallback(
+    () =>
+      api<ReviewResponse>(authBaseUrl, "/api/review").then(
+        (value) => {
+          setReview(value);
+          setError(false);
+        },
+        () => setError(true),
+      ),
+    [authBaseUrl],
+  );
+  useEffect(() => void load(), [load]);
+
+  const onSaved = useCallback(
+    (photo: MyPhoto) => setReview((old) => old && { ...old, photos: [...old.photos.filter((p) => p.id !== photo.id), photo] }),
+    [],
+  );
+  const { uploads, add, retry, busy } = useUploads(authBaseUrl, onSaved);
+  const photos = useMemo(() => sortSlides(review?.photos ?? [], "earliest"), [review]);
+
+  if (error && !review) {
+    return (
+      <div role="alert" className="flex flex-col items-start gap-4">
+        <p>Your photos couldn&apos;t be loaded.</p>
+        <button type="button" onClick={() => void load()} className="min-h-11 rounded-lg border border-white/30 px-4">
+          Try again
+        </button>
+      </div>
+    );
+  }
+  if (!review) return <p role="status" className="text-muted">Loading your photos…</p>;
+
+  const undated = photos.filter((photo) => !photo.takenAt).length;
+  return (
+    <div className="flex flex-col gap-10">
+      <p className="text-lg text-muted">
+        {review.otherCount === 0
+          ? "The other person hasn't added any photos yet."
+          : `The other person has added ${review.otherCount} ${review.otherCount === 1 ? "photo" : "photos"}. No peeking.`}
+      </p>
+      <Uploader uploads={uploads} busy={busy} onAdd={add} onRetry={retry} />
+      <section aria-label="My photos">
+        <h2 className="text-2xl font-semibold">My photos ({photos.length})</h2>
+        {undated > 0 && <p className="mt-1 text-sm text-gold">{undated} without a date will play last.</p>}
+        {photos.length === 0 ? (
+          <p className="mt-4 text-muted">Nothing here yet. Add your favorites from {review.year}.</p>
+        ) : (
+          <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {photos.map((photo) => (
+              <PhotoCard key={photo.id} photo={photo} />
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
