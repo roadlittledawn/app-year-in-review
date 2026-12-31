@@ -21,7 +21,13 @@ export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }:
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => {
+    // Focus the dialog, not its first field: focusing the date opens the picker on an iPhone.
+    // Safari follows the attribute, which React's autoFocus doesn't add. Chrome needs focus().
+    dialog.current?.setAttribute("autofocus", "");
+    dialog.current?.showModal();
+    dialog.current?.focus();
+  }, []);
 
   const attempt = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -62,9 +68,10 @@ export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }:
   return (
     <dialog
       ref={dialog}
+      tabIndex={-1}
       onClose={onClose}
       aria-label="Edit photo"
-      className="m-auto w-[min(42rem,calc(100vw-2rem))] overflow-x-hidden overscroll-contain rounded-2xl bg-panel p-5 text-paper backdrop:bg-black/70 sm:p-6"
+      className="m-auto w-[min(42rem,calc(100vw-2rem))] overflow-x-hidden overscroll-contain rounded-2xl outline-none! bg-panel p-5 text-paper backdrop:bg-black/70 sm:p-6"
     >
       <div className="relative mx-auto w-fit">
         {/* eslint-disable-next-line @next/next/no-img-element -- already the right size */}
