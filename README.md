@@ -1,3 +1,39 @@
 # Year in Review
 
-A private app for collecting our favorite photos of the year in secret, then watching them together.
+A private app for two people to collect their favorite photos of the year in secret, then watch them together. Live at [yearinreview.clintonlangosch.com](https://yearinreview.clintonlangosch.com), with sign-in through clang-auth.
+
+## Using it
+
+1. Each person adds photos. Until the show starts, the other sees only how many there are.
+2. Both press **I'm ready**, then either presses **Start the show**. That reveals everything and can't be undone.
+3. On a Mac, open the show full screen and send it to the TV with AirPlay.
+
+`/show/local` plays photos straight from the computer, without uploading or revealing anything.
+
+### Photos and Live Photos from a Mac
+
+The app takes JPEG or PNG photos and MP4 clips. Apple Photos exports originals as HEIC and MOV, so convert the exported folder first:
+
+```sh
+scripts/convert-export.sh "$HOME/Desktop/My export"   # needs ffmpeg for the clips
+```
+
+Then press **Add photos** and choose everything in the new "(converted)" folder. A clip is matched to the photo with the same name. Choosing the folder again adds only what's missing. To show a Live Photo as a still, open it and switch off **Play Live Photo in the show**.
+
+Phones offer photos only, and an iPhone sends just the still of a Live Photo.
+
+## Development
+
+Needs Node 24. Copy `.env.example` to `.env.local` and fill it in with **test** settings, never the production database or the `prod` storage prefix.
+
+```sh
+npm install
+npm run dev     # http://yearinreview.localtest.me:3010, with clang-auth running locally
+npm run typecheck && npm run lint && npm test && npm run build
+```
+
+The database tests run only when `MONGODB_URI` is set and `MONGODB_DB` is `yearinreview-test`.
+
+## Releasing
+
+Branch from `develop` and open a PR into it. To release, open a PR from `develop` to `main`. Merging it deploys production on Netlify. Both branches require CI and the Netlify preview to pass.

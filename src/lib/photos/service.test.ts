@@ -163,6 +163,39 @@ describe("Live Photo clips", () => {
   });
 });
 
+describe("switching a clip off", () => {
+  beforeEach(async () => {
+    for (const fingerprint of ["a", "b"]) {
+      await savePhoto(s, ME, photo({ fingerprint }));
+      await saveClip(s, ME, { fingerprint });
+    }
+  });
+  const clipsInShow = async () => {
+    state = { ready: [ME, OTHER], revealedAt: new Date() };
+    return (await getShow(s)).slides.map((slide) => !!slide.urls.clip);
+  };
+
+  it("leaves that clip out of the show, but keeps it for its owner", async () => {
+    const edited = await editPhoto(s, ME, saved[0]._id, { playClip: false });
+    expect(edited).toMatchObject({ hasClip: true, playClip: false, clipUrl: expect.stringContaining("/clip"), caption: "Lake" });
+    expect(await clipsInShow()).toEqual([false, true]);
+    await editPhoto(s, ME, saved[0]._id, { playClip: true });
+    expect(await clipsInShow()).toEqual([true, true]);
+  });
+
+  it("stays off when the same clip is chosen again", async () => {
+    await editPhoto(s, ME, saved[0]._id, { playClip: false });
+    expect(await presignClip(s, ME, { fingerprint: "a" })).toEqual({ status: "attached" });
+    expect(await saveClip(s, ME, { fingerprint: "a" })).toMatchObject({ playClip: false });
+  });
+
+  it("is only for the owner, and only true or false", async () => {
+    await expect(editPhoto(s, OTHER, saved[0]._id, { playClip: false })).rejects.toBeInstanceOf(NotFound);
+    await expect(editPhoto(s, ME, saved[0]._id, { playClip: "no" })).rejects.toBeInstanceOf(BadRequest);
+    expect(await clipsInShow()).toEqual([true, true]);
+  });
+});
+
 describe("editing and deleting", () => {
   it("changes only what was sent, and clears empty text", async () => {
     const mine = (await savePhoto(s, ME, photo()))!;

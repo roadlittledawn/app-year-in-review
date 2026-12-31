@@ -1,54 +1,72 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/auth/client";
+import { pairFiles } from "@/lib/photos/pairs";
 import { fingerprint, resize } from "@/lib/photos/prepare";
-import { SIZES, type MyPhoto, type PresignResponse } from "@/lib/photos/types";
+import { SIZES, type ClipPresignResponse, type MyPhoto, type PresignResponse } from "@/lib/photos/types";
 import { readMetadata } from "@/lib/show/metadata";
 
 export interface Upload {
   key: number;
-  file: File;
-  status: "waiting" | "working" | "done" | "duplicate" | "failed";
+  photo: File;
+  clip: File | null;
+  status: "waiting" | "working" | "done" | "failed";
+  /** What this upload added. Neither means it was all here already. */
+  added: { photo: boolean; clip: boolean };
   error?: string;
+}
+
+/** Chosen files that weren't uploaded, by name. */
+export interface LeftOut {
+  unmatched: string[];
+  unsupported: string[];
 }
 
 const PARALLEL = 3;
 
+async function send(url: string, type: string, body: Blob) {
+  const response = await fetch(url, { method: "PUT", headers: { "Content-Type": type }, body }).catch(() => null);
+  if (!response?.ok) throw new Error("The upload was interrupted.");
+}
+
 /** Uploads a few photos at a time. One that fails stays in the list and can be retried. */
 export function useUploads(authBaseUrl: string, onSaved: (photo: MyPhoto) => void) {
   const [uploads, setUploads] = useState<Upload[]>([]);
+  const [leftOut, setLeftOut] = useState<LeftOut>({ unmatched: [], unsupported: [] });
   const nextKey = useRef(0);
   const queue = useRef<Upload[]>([]);
   const active = useRef(0);
   // Resizing is heavy on memory, so photos take turns even while others are sending.
   const resizing = useRef<Promise<unknown>>(Promise.resolve());
 
-  const uploadOne = useCallback(
-    async ({ file }: Upload): Promise<Upload["status"]> => {
-      const print = await fingerprint(file);
+  const addPhoto = useCallback(
+    async (file: File, print: string): Promise<boolean> => {
       const target = await api<PresignResponse>(authBaseUrl, "/api/photos/presign", { fingerprint: print });
-      if (target.duplicate) return "duplicate";
+      if (target.duplicate) return false;
       const metadata = await readMetadata(file);
       const turn = resizing.current.then(() => resize(file));
       resizing.current = turn.catch(() => {});
       const blobs = await turn;
-      await Promise.all(
-        SIZES.map(async (size) => {
-          const response = await fetch(target.urls[size], {
-            method: "PUT",
-            headers: { "Content-Type": "image/jpeg" },
-            body: blobs[size],
-          }).catch(() => null);
-          if (!response?.ok) throw new Error("The upload was interrupted.");
-        }),
-      );
-      const { photo } = await api<{ photo: MyPhoto | null }>(authBaseUrl, "/api/photos", {
-        id: target.id,
-        fingerprint: print,
-        ...metadata,
-      });
-      if (!photo) return "duplicate";
+      await Promise.all(SIZES.map((size) => send(target.urls[size], "image/jpeg", blobs[size])));
+      const body = { id: target.id, fingerprint: print, ...metadata };
+      const { photo } = await api<{ photo: MyPhoto | null }>(authBaseUrl, "/api/photos", body);
+      if (photo) onSaved(photo);
+      return photo !== null;
+    },
+    [authBaseUrl, onSaved],
+  );
+
+  /** The photo must be saved first: the clip is attached to it. */
+  const addClip = useCallback(
+    async (file: File, print: string): Promise<boolean> => {
+      const target = await api<ClipPresignResponse>(authBaseUrl, "/api/photos/clip/presign", { fingerprint: print });
+      if (target.status !== "upload") {
+        if (target.status === "attached") return false;
+        throw new Error("Its photo is no longer here.");
+      }
+      await send(target.url, "video/mp4", file);
+      const { photo } = await api<{ photo: MyPhoto }>(authBaseUrl, "/api/photos/clip", { fingerprint: print });
       onSaved(photo);
-      return "done";
+      return true;
     },
     [authBaseUrl, onSaved],
   );
@@ -58,12 +76,18 @@ export function useUploads(authBaseUrl: string, onSaved: (photo: MyPhoto) => voi
       setUploads((all) => all.map((upload) => (upload.key === key ? { ...upload, ...change } : upload)));
     const worker = async () => {
       for (let upload = queue.current.shift(); upload; upload = queue.current.shift()) {
-        const { key } = upload;
+        const { key, photo, clip } = upload;
+        // Kept through a retry, so a photo that made it the first time still counts.
+        const added = { ...upload.added };
         update(key, { status: "working", error: undefined });
         try {
-          update(key, { status: await uploadOne(upload) });
+          const print = await fingerprint(photo);
+          added.photo = (await addPhoto(photo, print)) || added.photo;
+          if (clip) added.clip = (await addClip(clip, print)) || added.clip;
+          update(key, { status: "done", added });
         } catch (error) {
-          update(key, { status: "failed", error: error instanceof Error ? error.message : "Something went wrong" });
+          const reason = error instanceof Error ? error.message : "Something went wrong";
+          update(key, { status: "failed", added, error: added.photo ? `Added, but without its clip. ${reason}` : reason });
         }
       }
       active.current--;
@@ -72,13 +96,17 @@ export function useUploads(authBaseUrl: string, onSaved: (photo: MyPhoto) => voi
       active.current++;
       void worker();
     }
-  }, [uploadOne]);
+  }, [addClip, addPhoto]);
 
   const add = useCallback(
     (files: File[]) => {
-      const added = files.map((file): Upload => ({ key: nextKey.current++, file, status: "waiting" }));
+      const { items, unmatched, unsupported } = pairFiles(files);
+      setLeftOut({ unmatched: unmatched.map((f) => f.name), unsupported: unsupported.map((f) => f.name) });
+      const added = items.map(
+        (item): Upload => ({ ...item, key: nextKey.current++, status: "waiting", added: { photo: false, clip: false } }),
+      );
       queue.current.push(...added);
-      setUploads((all) => [...all.filter((upload) => upload.status !== "done" && upload.status !== "duplicate"), ...added]);
+      setUploads((all) => [...all.filter((upload) => upload.status !== "done"), ...added]);
       run();
     },
     [run],
@@ -99,5 +127,5 @@ export function useUploads(authBaseUrl: string, onSaved: (photo: MyPhoto) => voi
     return () => window.removeEventListener("beforeunload", warn);
   }, [busy]);
 
-  return { uploads, add, retry, busy };
+  return { uploads, leftOut, add, retry, busy };
 }
