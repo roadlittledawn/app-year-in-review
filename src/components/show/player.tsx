@@ -283,9 +283,9 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
         onClick={(event) => {
           if (event.detail > 0 && event.target instanceof HTMLButtonElement) event.target.blur();
         }}
-        className={`absolute top-5 right-5 flex flex-col items-end gap-3 transition-opacity duration-300 ${visible ? "" : "opacity-0"}`}
+        className={`absolute top-5 right-5 left-5 flex flex-col items-end gap-3 pointer-events-none *:pointer-events-auto transition-opacity duration-300 ${visible ? "" : "opacity-0"}`}
       >
-        <div className="flex items-center gap-1 rounded-xl bg-night/85 p-1">
+        <div className="flex flex-wrap items-center justify-end gap-1 rounded-xl bg-night/85 p-1">
           <span className="px-3 text-sm tabular-nums text-muted">
             {Math.max(0, index + 1)} / {ordered.length}
           </span>
