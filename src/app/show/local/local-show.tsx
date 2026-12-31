@@ -5,19 +5,22 @@ import { Player } from "@/components/show/player";
 import { SettingsPanel } from "@/components/show/settings-panel";
 import { useSettings } from "@/components/show/use-settings";
 import type { Size } from "@/lib/show/loader";
+import { baseName, isClip } from "@/lib/photos/pairs";
 import { readMetadata } from "@/lib/show/metadata";
 import type { Slide } from "@/lib/show/slides";
 
 interface Show {
   slides: Slide[];
   files: Map<string, File>;
+  clips: Map<string, File>;
 }
 
 const READERS = 8;
 
-async function openFiles(files: File[], onProgress: (done: number) => void): Promise<Show> {
+async function openFiles(files: File[], movies: Map<string, File>, onProgress: (done: number) => void): Promise<Show> {
   const slides: Slide[] = [];
   const byId = new Map<string, File>();
+  const clips = new Map<string, File>();
   let next = 0;
   let done = 0;
   await Promise.all(
@@ -28,12 +31,14 @@ async function openFiles(files: File[], onProgress: (done: number) => void): Pro
         const { takenAt, caption, place } = await readMetadata(file);
         const id = `${file.name}#${position}`;
         byId.set(id, file);
+        const clip = movies.get(baseName(file));
+        if (clip) clips.set(id, clip);
         slides.push({ id, takenAt, caption, place });
         onProgress(++done);
       }
     }),
   );
-  return { slides, files: byId };
+  return { slides, files: byId, clips };
 }
 
 /** Test pace, e.g. ?ms=200. Ignored unless it's a sensible number. */
@@ -50,10 +55,12 @@ export function LocalShow() {
   const input = useRef<HTMLInputElement>(null);
 
   const choose = async (list: FileList | null) => {
-    const files = [...(list ?? [])].filter((file) => file.type.startsWith("image/"));
+    const chosen = [...(list ?? [])];
+    const files = chosen.filter((file) => file.type.startsWith("image/"));
+    const movies = new Map(chosen.filter(isClip).map((file) => [baseName(file), file]));
     if (files.length === 0) return;
     setReading({ done: 0, total: files.length });
-    setShow(await openFiles(files, (done) => setReading({ done, total: files.length })));
+    setShow(await openFiles(files, movies, (done) => setReading({ done, total: files.length })));
     setReading(null);
   };
 
@@ -61,6 +68,8 @@ export function LocalShow() {
     async (id: string, size: Size) => (size === "large" ? (show?.files.get(id) ?? null) : null),
     [show],
   );
+
+  const fetchClip = useCallback(async (id: string) => show?.clips.get(id) ?? null, [show]);
 
   const start = () => {
     // Must be asked for directly from the click.
@@ -73,6 +82,7 @@ export function LocalShow() {
       <Player
         slides={show.slides}
         fetchBlob={fetchBlob}
+        fetchClip={fetchClip}
         settings={settings}
         onSettings={setSettings}
         onExit={() => setPlaying(false)}
@@ -95,7 +105,7 @@ export function LocalShow() {
         <input
           ref={input}
           type="file"
-          accept="image/*"
+          accept="image/*,video/mp4"
           multiple
           className="sr-only"
           id="photos"
@@ -109,7 +119,7 @@ export function LocalShow() {
         </label>
         <p role="status" className="mt-3 min-h-6 text-sm text-muted">
           {reading && `Reading ${reading.done} of ${reading.total}…`}
-          {!reading && show && `${show.slides.length} ${show.slides.length === 1 ? "photo" : "photos"} ready.`}
+          {!reading && show && `${show.slides.length} ${show.slides.length === 1 ? "photo" : "photos"} ready${show.clips.size ? `, ${show.clips.size} with a Live Photo clip` : ""}.`}
           {!reading && undated > 0 && ` ${undated} without a date will play last.`}
         </p>
       </div>

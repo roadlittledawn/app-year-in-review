@@ -34,9 +34,19 @@ export function SharedShow({ authBaseUrl }: { authBaseUrl: string }) {
     [urls],
   );
 
+  const fetchClip = useCallback(
+    async (id: string, signal: AbortSignal) => {
+      const url = urls.get(id)?.clip;
+      if (!url) return null;
+      const response = await fetch(url, { signal });
+      return response.ok ? response.blob() : null;
+    },
+    [urls],
+  );
+
   if (show && playing) {
     return (
-      <Player slides={show.slides} fetchBlob={fetchBlob} settings={settings} onSettings={setSettings} onExit={() => setPlaying(false)} />
+      <Player slides={show.slides} fetchBlob={fetchBlob} fetchClip={fetchClip} settings={settings} onSettings={setSettings} onExit={() => setPlaying(false)} />
     );
   }
 

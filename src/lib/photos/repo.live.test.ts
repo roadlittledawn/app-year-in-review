@@ -25,6 +25,9 @@ describe.runIf(live)("mongoPhotoRepo", () => {
     const [{ _id }] = await repo.listByOwner(YEAR, "a@x.com");
     expect(await repo.update(YEAR, "b@x.com", _id, { caption: "no" })).toBeNull();
     expect(await repo.update(YEAR, "a@x.com", _id, { caption: "yes" })).toMatchObject({ caption: "yes" });
+    expect(await repo.findByFingerprint(YEAR, "a@x.com", "one")).toMatchObject({ _id });
+    expect(await repo.markClip(YEAR, "b@x.com", _id)).toBeNull();
+    expect(await repo.markClip(YEAR, "a@x.com", _id)).toMatchObject({ hasClip: true, caption: "yes" });
     expect(await repo.owns(YEAR, "b@x.com", _id)).toBe(false);
     expect(await repo.remove(YEAR, "b@x.com", _id)).toBe(false);
     expect(await repo.remove(YEAR, "a@x.com", _id)).toBe(true);

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createClip, fitsPhoto, type Clip } from "@/lib/show/clip";
+import { ClipCache } from "@/lib/show/clip-cache";
 import { SlideLoader, type LoaderOptions } from "@/lib/show/loader";
 import type { ShowSettings } from "@/lib/show/settings";
 import { sortSlides, type Slide } from "@/lib/show/slides";
@@ -10,10 +12,14 @@ import { Theme, type Frame } from "./themes";
 const START_AFTER = 10;
 const FADE_MS = 1200;
 const HIDE_CONTROLS_MS = 3000;
+/** A clip that isn't ready by then is left out, so it never holds up the show. */
+const CLIP_WAIT_MS = 400;
 
 interface Props {
   slides: Slide[];
   fetchBlob: LoaderOptions<HTMLImageElement>["fetchBlob"];
+  /** The moving part of a Live Photo, or null when there isn't one. */
+  fetchClip: (id: string, signal: AbortSignal) => Promise<Blob | null>;
   settings: ShowSettings;
   onSettings: (change: Partial<ShowSettings>) => void;
   onExit: () => void;
@@ -37,10 +43,12 @@ async function decode(blob: Blob): Promise<HTMLImageElement> {
   }
 }
 
-export function Player({ slides, fetchBlob, settings, onSettings, onExit, slideMs }: Props) {
+export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onExit, slideMs }: Props) {
   const ordered = useMemo(() => sortSlides(slides, settings.order), [slides, settings.order]);
   const root = useRef<HTMLDivElement>(null);
   const loader = useRef<SlideLoader<HTMLImageElement> | null>(null);
+  const clips = useRef<ClipCache<Clip> | null>(null);
+  const live = useRef(settings.live);
   const orderedRef = useRef(ordered);
   const turn = useRef(0);
   const frameKey = useRef(0);
@@ -69,6 +77,8 @@ export function Player({ slides, fetchBlob, settings, onSettings, onExit, slideM
       const { id } = list[i];
       const asked = performance.now();
       loader.current?.focus(id);
+      // The one before stays too: it may still be fading out.
+      if (live.current) clips.current?.keep(list.slice(Math.max(0, i - 1), i + 3).map((slide) => slide.id));
       const image = (await loader.current?.ready(id)) ?? null;
       if (myTurn !== turn.current) return;
       if (!image) continue;
@@ -76,12 +86,14 @@ export function Player({ slides, fetchBlob, settings, onSettings, onExit, slideM
       if (myTurn !== turn.current) return;
       const waited = performance.now() - asked;
       if (frameKey.current > 0) setSlowest((most) => Math.max(most, waited));
+      const clip = live.current ? ((await clips.current?.ready(id, CLIP_WAIT_MS)) ?? null) : null;
+      if (myTurn !== turn.current) return;
       const key = ++frameKey.current;
       setEnded(false);
       setCurrentId(id);
       setFrames((old) => [
         ...old.filter((f) => !f.leaving && f.image !== image).map((f) => ({ ...f, leaving: true })),
-        { key, slideId: id, image, leaving: false },
+        { key, slideId: id, image, clip: clip && fitsPhoto(clip, image) ? clip : null, leaving: false },
       ]);
       return;
     }
@@ -94,13 +106,21 @@ export function Player({ slides, fetchBlob, settings, onSettings, onExit, slideM
       { fetchBlob, decode, release: () => {} },
     );
     loader.current = created;
+    const createdClips = new ClipCache<Clip>({ fetchClip, open: createClip, release: (clip) => clip.release() });
+    clips.current = createdClips;
+    if (live.current) createdClips.keep(orderedRef.current.slice(0, 3).map((slide) => slide.id));
     const stop = created.onChange(() => setDownloaded(created.stats.downloaded));
     created.start();
     return () => {
       stop();
       created.dispose();
+      createdClips.dispose();
     };
-  }, [fetchBlob, slides]);
+  }, [fetchBlob, fetchClip, slides]);
+
+  useEffect(() => {
+    live.current = settings.live;
+  }, [settings.live]);
 
   // A new order continues from the photo on screen.
   useEffect(() => {

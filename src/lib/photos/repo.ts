@@ -46,6 +46,12 @@ export const mongoPhotoRepo: PhotoRepo = {
       throw error;
     }
   },
+  async findByFingerprint(year, ownerEmail, fingerprint) {
+    return (await photos()).findOne({ year, ownerEmail, fingerprint });
+  },
+  async markClip(year, ownerEmail, _id) {
+    return (await photos()).findOneAndUpdate({ _id, year, ownerEmail }, { $set: { hasClip: true } }, { returnDocument: "after" });
+  },
   async update(year, ownerEmail, _id, change) {
     return (await photos()).findOneAndUpdate({ _id, year, ownerEmail }, { $set: change }, { returnDocument: "after" });
   },

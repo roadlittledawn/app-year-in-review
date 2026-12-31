@@ -1,6 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
+import type { Clip } from "@/lib/show/clip";
 import type { ThemeName } from "@/lib/show/settings";
 
 /** One photo on screen, already decoded. */
@@ -8,6 +9,8 @@ export interface Frame {
   key: number;
   slideId: string;
   image: HTMLImageElement;
+  /** The moving part of a Live Photo. Plays once over the still, then fades to it. */
+  clip: Clip | null;
   leaving: boolean;
 }
 
@@ -19,24 +22,32 @@ export interface ThemeProps {
 }
 
 /** Puts the decoded element itself on the page, so the browser doesn't decode it again. */
-function Photo({ image, className, style }: { image: HTMLImageElement; className: string; style?: CSSProperties }) {
+function Photo(props: { frame: Frame; playing: boolean; className: string; style?: CSSProperties }) {
+  const { frame, playing, className, style } = props;
+  const { image, clip, leaving } = frame;
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = ref.current;
-    node?.replaceChildren(image);
+    node?.replaceChildren(image, ...(clip ? [clip.element] : []));
+    clip?.rewind();
     return () => {
       if (image.parentNode === node) image.remove();
+      if (clip?.element.parentNode === node) clip?.element.remove();
     };
-  }, [image]);
+  }, [image, clip]);
+  useEffect(() => {
+    if (playing && !leaving) clip?.play();
+    else clip?.pause();
+  }, [clip, playing, leaving]);
   return <div ref={ref} className={className} style={style} />;
 }
 
 const layer = (frame: Frame) => `absolute inset-0 ${frame.leaving ? "show-fade-out" : "show-fade-in"}`;
 
-function Classic({ frames }: ThemeProps) {
+function Classic({ frames, playing }: ThemeProps) {
   return frames.map((frame) => (
     <div key={frame.key} className={layer(frame)}>
-      <Photo image={frame.image} className="absolute inset-0 object-contain" />
+      <Photo frame={frame} playing={playing} className="absolute inset-0 object-contain" />
     </div>
   ));
 }
@@ -60,7 +71,8 @@ function KenBurns({ frames, seconds, playing }: ThemeProps) {
     return (
       <div key={frame.key} className={layer(frame)}>
         <Photo
-          image={frame.image}
+          frame={frame}
+          playing={playing}
           className={`show-drift absolute inset-0 ${fills ? "object-cover" : "object-contain"}`}
           style={
             {

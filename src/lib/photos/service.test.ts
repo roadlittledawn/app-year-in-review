@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { placeName } from "./place";
-import { BadRequest, deletePhoto, editPhoto, getReview, getShow, NotFound, NotRevealed, presign, savePhoto, setReady, startShow, type ReviewState, type Services } from "./service";
+import { BadRequest, deletePhoto, editPhoto, getReview, getShow, NotFound, NotRevealed, presign, presignClip, saveClip, savePhoto, setReady, startShow, type ReviewState, type Services } from "./service";
 import type { PhotoRecord } from "./types";
 
 const ME = "me@example.com";
@@ -43,6 +43,11 @@ beforeEach(() => {
         if (saved.some((p) => p._id === photo._id || same(p, photo))) return false;
         saved.push(photo);
         return true;
+      },
+      findByFingerprint: async (year, ownerEmail, fingerprint) => saved.find((p) => same(p, { year, ownerEmail, fingerprint })) ?? null,
+      markClip: async (_year, ownerEmail, id) => {
+        const found = saved.find((p) => p._id === id && p.ownerEmail === ownerEmail);
+        return found ? Object.assign(found, { hasClip: true }) : null;
       },
       update: async (year, ownerEmail, id, change) => {
         const found = saved.find((p) => p._id === id && p.year === year && p.ownerEmail === ownerEmail);
@@ -128,6 +133,33 @@ describe("uploads", () => {
     photo({ lat: "45" }),
   ])("refuses a bad request (%#)", async (body) => {
     await expect(savePhoto(s, ME, body)).rejects.toBeInstanceOf(BadRequest);
+  });
+});
+
+describe("Live Photo clips", () => {
+  it("attaches a clip to the matching photo, keeping its edits", async () => {
+    const mine = (await savePhoto(s, ME, photo({ fingerprint: "a" })))!;
+    await editPhoto(s, ME, mine.id, { caption: "Edited" });
+    expect(await presignClip(s, ME, { fingerprint: "a" })).toEqual({ status: "upload", url: `put:2026/${mine.id}/clip` });
+    expect(await saveClip(s, ME, { fingerprint: "a" })).toMatchObject({ id: mine.id, hasClip: true, caption: "Edited" });
+    expect(await presignClip(s, ME, { fingerprint: "a" })).toEqual({ status: "attached" });
+  });
+
+  it("never matches the other person's photo, or an unfinished upload", async () => {
+    await savePhoto(s, OTHER, photo({ fingerprint: "a" }));
+    expect(await presignClip(s, ME, { fingerprint: "a" })).toEqual({ status: "no-photo" });
+    await expect(saveClip(s, ME, { fingerprint: "a" })).rejects.toBeInstanceOf(NotFound);
+    missing = ["clip"];
+    await expect(saveClip(s, OTHER, { fingerprint: "a" })).rejects.toThrow("hasn't finished uploading");
+    expect(saved[0].hasClip).toBeUndefined();
+  });
+
+  it("is in the show only for photos that have one", async () => {
+    await savePhoto(s, ME, photo({ fingerprint: "a" }));
+    await savePhoto(s, ME, photo({ fingerprint: "b" }));
+    await saveClip(s, ME, { fingerprint: "a" });
+    state = { ready: [ME, OTHER], revealedAt: new Date() };
+    expect((await getShow(s)).slides.map((slide) => !!slide.urls.clip)).toEqual([true, false]);
   });
 });
 

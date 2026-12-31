@@ -1,6 +1,8 @@
 import type {
+  ClipPresignResponse,
   MyPhoto,
   PhotoChange,
+  PhotoFile,
   PhotoRecord,
   PhotoSize,
   PresignResponse,
@@ -30,16 +32,18 @@ export interface PhotoRepo {
   hasFingerprint(year: number, ownerEmail: string, fingerprint: string): Promise<boolean>;
   /** False when the id or the owner's fingerprint already exists. */
   insert(photo: PhotoRecord): Promise<boolean>;
-  /** These two find a photo only when it belongs to this owner. */
+  findByFingerprint(year: number, ownerEmail: string, fingerprint: string): Promise<PhotoRecord | null>;
+  markClip(year: number, ownerEmail: string, id: string): Promise<PhotoRecord | null>;
+  /** These find a photo only when it belongs to this owner. */
   update(year: number, ownerEmail: string, id: string, change: PhotoChange): Promise<PhotoRecord | null>;
   remove(year: number, ownerEmail: string, id: string): Promise<boolean>;
   owns(year: number, ownerEmail: string, id: string): Promise<boolean>;
 }
 
 export interface PhotoStorage {
-  uploadUrl(year: number, id: string, size: PhotoSize): Promise<string>;
-  viewUrl(year: number, id: string, size: PhotoSize): Promise<string>;
-  exists(year: number, id: string, size: PhotoSize): Promise<boolean>;
+  uploadUrl(year: number, id: string, file: PhotoFile): Promise<string>;
+  viewUrl(year: number, id: string, file: PhotoFile): Promise<string>;
+  exists(year: number, id: string, file: PhotoFile): Promise<boolean>;
   remove(year: number, id: string): Promise<void>;
 }
 
@@ -108,7 +112,7 @@ async function toMyPhoto(s: Services, photo: PhotoRecord): Promise<MyPhoto> {
     s.storage.viewUrl(photo.year, photo._id, "medium"),
   ]);
   const { _id: id, takenAt, caption, place } = photo;
-  return { id, takenAt, caption, place, thumbUrl, mediumUrl };
+  return { id, takenAt, caption, place, hasClip: photo.hasClip ?? false, thumbUrl, mediumUrl };
 }
 
 export async function getReview(s: Services, email: string): Promise<ReviewResponse> {
@@ -146,12 +150,13 @@ export async function getShow(s: Services): Promise<ShowResponse> {
   if ((await s.reviews.get(s.year)).revealedAt === null) throw new NotRevealed("The show hasn't started yet");
   const photos = await s.repo.listAll(s.year);
   const slides = await Promise.all(
-    photos.map(async ({ _id: id, takenAt, caption, place }) => {
-      const [medium, large] = await Promise.all([
+    photos.map(async ({ _id: id, takenAt, caption, place, hasClip }) => {
+      const [medium, large, clip] = await Promise.all([
         s.storage.viewUrl(s.year, id, "medium"),
         s.storage.viewUrl(s.year, id, "large"),
+        hasClip ? s.storage.viewUrl(s.year, id, "clip") : undefined,
       ]);
-      return { id, takenAt, caption, place, urls: { medium, large } };
+      return { id, takenAt, caption, place, urls: { medium, large, clip } };
     }),
   );
   return { year: s.year, slides };
@@ -193,6 +198,24 @@ export async function savePhoto(s: Services, email: string, body: unknown): Prom
     createdAt: new Date(),
   };
   return (await s.repo.insert(photo)) ? toMyPhoto(s, photo) : null;
+}
+
+/** Where to send a Live Photo's clip. The photo it belongs to is found by its fingerprint. */
+export async function presignClip(s: Services, email: string, body: unknown): Promise<ClipPresignResponse> {
+  const photo = await s.repo.findByFingerprint(s.year, email, parseFingerprint(fields(body).fingerprint));
+  if (!photo) return { status: "no-photo" };
+  if (photo.hasClip) return { status: "attached" };
+  return { status: "upload", url: await s.storage.uploadUrl(s.year, photo._id, "clip") };
+}
+
+/** Attaches a clip once its file has arrived. */
+export async function saveClip(s: Services, email: string, body: unknown): Promise<MyPhoto> {
+  const photo = await s.repo.findByFingerprint(s.year, email, parseFingerprint(fields(body).fingerprint));
+  if (!photo) throw new NotFound("Photo not found");
+  if (!(await s.storage.exists(s.year, photo._id, "clip"))) throw new BadRequest("The clip hasn't finished uploading");
+  const saved = await s.repo.markClip(s.year, email, photo._id);
+  if (!saved) throw new NotFound("Photo not found");
+  return toMyPhoto(s, saved);
 }
 
 /** Changes only the details that were sent. An empty one is cleared. */

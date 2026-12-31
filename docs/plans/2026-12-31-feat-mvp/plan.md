@@ -67,7 +67,7 @@ Every Dec 31 we watch a slideshow of our favorite photos of the year. A shared A
 
 ## Out of scope (GitHub issues)
 
-Multi-photo themes (mosaic, origami), Live Photo playback, tvOS app, music, family viewing link, videos, browsing several years.
+Multi-photo themes (mosaic, origami), tvOS app, music, family viewing link, videos, browsing several years.
 
 ## Design
 
@@ -117,6 +117,8 @@ Multi-photo themes (mosaic, origami), Live Photo playback, tvOS app, music, fami
 - [x] **5. feat(review): add ready states and reveal**
   - Covers: R8, R9, R10, N1
   - Verify: tests that nothing leaks before the reveal; manual: full rehearsal using test data
+- [x] **5b. feat(show): play Live Photo clips** (added on the day; TV check pending)
+  - A muted clip plays once, then fades to the still. It can be switched off. Clips are MP4, matched to photos by file name and fingerprint.
 - [ ] **6. docs: close out mvp plan**
   - Change: move lasting notes to README and AGENTS.md, delete this folder
   - Verify: links resolve. Can wait until after tonight.

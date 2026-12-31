@@ -85,9 +85,10 @@ export function SettingsPanel({ settings, onChange }: Props) {
           onChange={(event) => onChange({ seconds: Number(event.target.value) })}
         />
       </label>
-      <div className="flex gap-8">
+      <div className="flex flex-wrap gap-x-8">
         <Toggle label="Captions" checked={settings.captions} onChange={(captions) => onChange({ captions })} />
         <Toggle label="Places" checked={settings.places} onChange={(places) => onChange({ places })} />
+        <Toggle label="Live Photos" checked={settings.live} onChange={(live) => onChange({ live })} />
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
 export const SIZES = ["thumb", "medium", "large"] as const;
 export type PhotoSize = (typeof SIZES)[number];
+/** Everything stored for a photo. The clip is the moving part of a Live Photo. */
+export type PhotoFile = PhotoSize | "clip";
 
 /** A stored photo. Files live in S3 under a key made from the year and id. */
 export interface PhotoRecord {
@@ -13,6 +15,8 @@ export interface PhotoRecord {
   place: string | null;
   lat: number | null;
   lng: number | null;
+  /** Missing on photos saved before clips existed. */
+  hasClip?: boolean;
   createdAt: Date;
 }
 
@@ -25,6 +29,7 @@ export interface MyPhoto {
   takenAt: string | null;
   caption: string | null;
   place: string | null;
+  hasClip: boolean;
   thumbUrl: string;
   mediumUrl: string;
 }
@@ -48,7 +53,7 @@ export interface ShowSlide {
   takenAt: string | null;
   caption: string | null;
   place: string | null;
-  urls: Record<"medium" | "large", string>;
+  urls: Record<"medium" | "large", string> & { clip?: string };
 }
 
 export interface ShowResponse {
@@ -57,3 +62,6 @@ export interface ShowResponse {
 }
 
 export type PresignResponse = { duplicate: true } | { duplicate: false; id: string; urls: Record<PhotoSize, string> };
+
+/** `no-photo`: none of this person's photos match, so there's nothing to attach the clip to. */
+export type ClipPresignResponse = { status: "no-photo" | "attached" } | { status: "upload"; url: string };
