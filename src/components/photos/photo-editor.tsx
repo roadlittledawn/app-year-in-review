@@ -64,7 +64,7 @@ export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }:
       ref={dialog}
       onClose={onClose}
       aria-label="Edit photo"
-      className="m-auto w-[min(42rem,calc(100vw-2rem))] rounded-2xl bg-panel p-5 text-paper backdrop:bg-black/70 sm:p-6"
+      className="m-auto w-[min(42rem,calc(100vw-2rem))] overflow-x-hidden overscroll-contain rounded-2xl bg-panel p-5 text-paper backdrop:bg-black/70 sm:p-6"
     >
       <div className="relative mx-auto w-fit">
         {/* eslint-disable-next-line @next/next/no-img-element -- already the right size */}
@@ -95,7 +95,8 @@ export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }:
       >
         <label className="text-sm text-muted">
           Date taken
-          <input type="datetime-local" name="takenAt" step={1} defaultValue={photo.takenAt ?? ""} className={`${field} scheme-dark text-base text-paper`} />
+          {/* appearance-none: otherwise an iPhone makes this wider than the form, which then slides sideways. */}
+          <input type="datetime-local" name="takenAt" step={1} defaultValue={photo.takenAt ?? ""} className={`${field} min-w-0 appearance-none scheme-dark text-base text-paper`} />
         </label>
         <label className="text-sm text-muted">
           Caption
