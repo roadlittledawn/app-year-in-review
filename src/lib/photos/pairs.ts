@@ -3,14 +3,15 @@ export const baseName = (file: { name: string }) => file.name.replace(/\.[^.]*$/
 
 export const isClip = (file: { type: string }) => file.type === "video/mp4";
 
-const isPhoto = (file: { type: string }) => file.type === "image/jpeg" || file.type === "image/png";
+/** Includes HEIC, which Safari can open. A browser that can't will say so for that photo. */
+const isPhoto = (file: { name: string; type: string }) => file.type.startsWith("image/") || /\.hei[cf]$/i.test(file.name);
 
 export interface Selection<F> {
   /** Every photo, with its clip when one was chosen too. */
   items: { photo: F; clip: F | null }[];
   /** Clips with no photo of the same name. */
   unmatched: F[];
-  /** Files this app can't take, such as Apple's original .mov clips and HEIC photos. */
+  /** Files this app can't take, such as Apple's original .mov clips. */
   unsupported: F[];
 }
 

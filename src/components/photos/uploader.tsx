@@ -86,7 +86,7 @@ export function Uploader({ uploads, leftOut, busy, onAdd, onRetry }: Props) {
           )}
           {unsupported.length > 0 && (
             <p>
-              Left out {count(unsupported.length, "file")} this app can&apos;t use. Photos must be JPEG or PNG, and clips must be MP4:{" "}
+              Left out {count(unsupported.length, "file")} this app can&apos;t use. Live Photo clips must be MP4:{" "}
               <span className="break-words text-muted">{unsupported.join(", ")}</span>
             </p>
           )}
