@@ -20,7 +20,11 @@ function PhotoCard({ photo, onOpen }: { photo: MyPhoto; onOpen: () => void }) {
       <button type="button" onClick={onOpen} className="block w-full cursor-pointer text-left">
         <span className="sr-only">Edit photo:</span>
       <div className="relative aspect-square overflow-hidden rounded-lg bg-panel">
-        {photo.hasClip && <span className="absolute top-2 left-2 rounded bg-night/80 px-2 py-0.5 text-xs">Live</span>}
+        {photo.hasClip && (
+          <span className={`absolute top-2 left-2 rounded bg-night/80 px-2 py-0.5 text-xs ${photo.playClip ? "" : "text-muted"}`}>
+            {photo.playClip ? "Live" : "Live off"}
+          </span>
+        )}
         {/* Already sized for the grid, so next/image would only add a slower step. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img crossOrigin="anonymous" src={photo.thumbUrl} alt={photo.caption ?? ""} loading="lazy" decoding="async" className="size-full object-cover" />

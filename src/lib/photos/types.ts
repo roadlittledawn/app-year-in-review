@@ -17,11 +17,13 @@ export interface PhotoRecord {
   lng: number | null;
   /** Missing on photos saved before clips existed. */
   hasClip?: boolean;
+  /** False when the owner wants only the still in the show. Missing means play it. */
+  playClip?: boolean;
   createdAt: Date;
 }
 
 /** What an owner can change. */
-export type PhotoChange = Partial<Pick<PhotoRecord, "takenAt" | "caption" | "place">>;
+export type PhotoChange = Partial<Pick<PhotoRecord, "takenAt" | "caption" | "place" | "playClip">>;
 
 /** What the owner's browser gets. */
 export interface MyPhoto {
@@ -30,6 +32,9 @@ export interface MyPhoto {
   caption: string | null;
   place: string | null;
   hasClip: boolean;
+  playClip: boolean;
+  /** For previewing the clip, whether or not it plays in the show. */
+  clipUrl: string | null;
   thumbUrl: string;
   mediumUrl: string;
 }
