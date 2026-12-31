@@ -16,6 +16,9 @@ export interface PhotoRecord {
   createdAt: Date;
 }
 
+/** What an owner can change. */
+export type PhotoChange = Partial<Pick<PhotoRecord, "takenAt" | "caption" | "place">>;
+
 /** What the owner's browser gets. */
 export interface MyPhoto {
   id: string;

@@ -111,7 +111,7 @@ Multi-photo themes (mosaic, origami), Live Photo playback, tvOS app, music, fami
 - [x] **3. feat(photos): add uploads with date, caption and place** (real upload and iPhone check pending)
   - Covers: R3, R4, N4, N5, N6
   - Verify: endpoint tests; manual: one photo from the iPhone keeps its date and place
-- [ ] **4. feat(photos): edit and delete own photos**
+- [x] **4. feat(photos): edit and delete own photos**
   - Covers: R5, R6, R7
   - Verify: tests that another person's photo can't be changed; manual: edit one photo
 - [ ] **5. feat(review): add ready states and reveal**

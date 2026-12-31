@@ -1,8 +1,8 @@
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { awsConfig, env } from "@/lib/env";
 import type { PhotoStorage } from "./service";
-import type { PhotoSize } from "./types";
+import { SIZES, type PhotoSize } from "./types";
 
 const HOUR = 3600;
 
@@ -39,5 +39,8 @@ export const s3Storage: PhotoStorage = {
       if (status === 404 || status === 403) return false;
       throw error;
     }
+  },
+  async remove(year, id) {
+    await Promise.all(SIZES.map((size) => s3().send(new DeleteObjectCommand(location(year, id, size)))));
   },
 };

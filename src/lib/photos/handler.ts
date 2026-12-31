@@ -3,7 +3,7 @@ import { getAuthState } from "@/lib/auth/current-user";
 import { reviewYear } from "@/lib/env";
 import { findPlace } from "./place";
 import { mongoPhotoRepo } from "./repo";
-import { BadRequest, type Services } from "./service";
+import { BadRequest, NotFound, type Services } from "./service";
 import { s3Storage } from "./storage";
 
 const headers = { "Cache-Control": "no-store" };
@@ -20,6 +20,7 @@ export async function handle(action: (services: Services, email: string) => Prom
     return NextResponse.json(await action(services, auth.identity.email), { headers });
   } catch (error) {
     if (error instanceof BadRequest) return fail(error.message, 400);
+    if (error instanceof NotFound) return fail(error.message, 404);
     console.error(error);
     return fail("Something went wrong", 500);
   }

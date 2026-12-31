@@ -1,4 +1,4 @@
-import type { MyPhoto, PhotoRecord, PhotoSize, PresignResponse, ReviewResponse } from "./types";
+import type { MyPhoto, PhotoChange, PhotoRecord, PhotoSize, PresignResponse, ReviewResponse } from "./types";
 import { SIZES } from "./types";
 
 export interface PhotoRepo {
@@ -7,12 +7,17 @@ export interface PhotoRepo {
   hasFingerprint(year: number, ownerEmail: string, fingerprint: string): Promise<boolean>;
   /** False when the id or the owner's fingerprint already exists. */
   insert(photo: PhotoRecord): Promise<boolean>;
+  /** These two find a photo only when it belongs to this owner. */
+  update(year: number, ownerEmail: string, id: string, change: PhotoChange): Promise<PhotoRecord | null>;
+  remove(year: number, ownerEmail: string, id: string): Promise<boolean>;
+  owns(year: number, ownerEmail: string, id: string): Promise<boolean>;
 }
 
 export interface PhotoStorage {
   uploadUrl(year: number, id: string, size: PhotoSize): Promise<string>;
   viewUrl(year: number, id: string, size: PhotoSize): Promise<string>;
   exists(year: number, id: string, size: PhotoSize): Promise<boolean>;
+  remove(year: number, id: string): Promise<void>;
 }
 
 export interface Services {
@@ -25,6 +30,9 @@ export interface Services {
 
 /** A mistake in the request, safe to show. */
 export class BadRequest extends Error {}
+
+/** Also the answer for someone else's photo, so nobody learns that it exists. */
+export class NotFound extends Error {}
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
@@ -44,6 +52,9 @@ export function parseTakenAt(value: unknown): string | null {
   }
   throw new BadRequest("takenAt isn't valid");
 }
+
+const parseCaption = (value: unknown) => optionalText(value, "caption", 500);
+const parsePlace = (value: unknown) => optionalText(value, "place", 200);
 
 function parseLocation(lat: unknown, lng: unknown): { lat: number; lng: number } | null {
   if ((lat ?? null) === null && (lng ?? null) === null) return null;
@@ -93,8 +104,8 @@ export async function savePhoto(s: Services, email: string, body: unknown): Prom
   const id = input.id;
   const fingerprint = parseFingerprint(input.fingerprint);
   const takenAt = parseTakenAt(input.takenAt);
-  const caption = optionalText(input.caption, "caption", 500);
-  const typedPlace = optionalText(input.place, "place", 200);
+  const caption = parseCaption(input.caption);
+  const typedPlace = parsePlace(input.place);
   const location = parseLocation(input.lat, input.lng);
 
   const arrived = await Promise.all(SIZES.map((size) => s.storage.exists(s.year, id, size)));
@@ -113,4 +124,24 @@ export async function savePhoto(s: Services, email: string, body: unknown): Prom
     createdAt: new Date(),
   };
   return (await s.repo.insert(photo)) ? toMyPhoto(s, photo) : null;
+}
+
+/** Changes only the details that were sent. An empty one is cleared. */
+export async function editPhoto(s: Services, email: string, id: string, body: unknown): Promise<MyPhoto> {
+  const input = fields(body);
+  const change: PhotoChange = {};
+  if ("takenAt" in input) change.takenAt = parseTakenAt(input.takenAt);
+  if ("caption" in input) change.caption = parseCaption(input.caption);
+  if ("place" in input) change.place = parsePlace(input.place);
+  if (Object.keys(change).length === 0) throw new BadRequest("Nothing to change");
+  const photo = await s.repo.update(s.year, email, id, change);
+  if (!photo) throw new NotFound("Photo not found");
+  return toMyPhoto(s, photo);
+}
+
+export async function deletePhoto(s: Services, email: string, id: string): Promise<void> {
+  if (!(await s.repo.owns(s.year, email, id))) throw new NotFound("Photo not found");
+  // Files first: if that fails, the photo is still listed and can be deleted again.
+  await s.storage.remove(s.year, id);
+  await s.repo.remove(s.year, email, id);
 }

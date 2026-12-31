@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { placeName } from "./place";
-import { BadRequest, getReview, presign, savePhoto, type Services } from "./service";
+import { BadRequest, deletePhoto, editPhoto, getReview, NotFound, presign, savePhoto, type Services } from "./service";
 import type { PhotoRecord } from "./types";
 
 const ME = "me@example.com";
 const OTHER = "other@example.com";
 let saved: PhotoRecord[];
 let missing: string[];
+let removedFiles: string[];
 let s: Services;
 
 beforeEach(() => {
   saved = [];
   missing = [];
+  removedFiles = [];
   const same = (p: PhotoRecord, q: Pick<PhotoRecord, "year" | "ownerEmail" | "fingerprint">) =>
     p.year === q.year && p.ownerEmail === q.ownerEmail && p.fingerprint === q.fingerprint;
   s = {
@@ -25,11 +27,22 @@ beforeEach(() => {
         saved.push(photo);
         return true;
       },
+      update: async (year, ownerEmail, id, change) => {
+        const found = saved.find((p) => p._id === id && p.year === year && p.ownerEmail === ownerEmail);
+        return found ? Object.assign(found, change) : null;
+      },
+      remove: async (year, ownerEmail, id) => {
+        const before = saved.length;
+        saved = saved.filter((p) => !(p._id === id && p.year === year && p.ownerEmail === ownerEmail));
+        return saved.length < before;
+      },
+      owns: async (year, ownerEmail, id) => saved.some((p) => p._id === id && p.year === year && p.ownerEmail === ownerEmail),
     },
     storage: {
       uploadUrl: async (year, id, size) => `put:${year}/${id}/${size}`,
       viewUrl: async (year, id, size) => `get:${year}/${id}/${size}`,
       exists: async (_year, _id, size) => !missing.includes(size),
+      remove: async (_year, id) => void removedFiles.push(id),
     },
     findPlace: vi.fn(async () => "Portland, Oregon"),
   };
@@ -98,6 +111,36 @@ describe("uploads", () => {
     photo({ lat: "45" }),
   ])("refuses a bad request (%#)", async (body) => {
     await expect(savePhoto(s, ME, body)).rejects.toBeInstanceOf(BadRequest);
+  });
+});
+
+describe("editing and deleting", () => {
+  it("changes only what was sent, and clears empty text", async () => {
+    const mine = (await savePhoto(s, ME, photo()))!;
+    expect(await editPhoto(s, ME, mine.id, { place: "Yosemite" })).toMatchObject({ place: "Yosemite", caption: "Lake" });
+    expect(await editPhoto(s, ME, mine.id, { caption: "  ", takenAt: null })).toMatchObject({ caption: null, takenAt: null });
+    expect(saved[0]).toMatchObject({ ownerEmail: ME, place: "Yosemite" });
+  });
+
+  it("refuses bad or empty changes, and ignores fields nobody may change", async () => {
+    const mine = (await savePhoto(s, ME, photo()))!;
+    await expect(editPhoto(s, ME, mine.id, { takenAt: "soon" })).rejects.toBeInstanceOf(BadRequest);
+    await expect(editPhoto(s, ME, mine.id, { ownerEmail: OTHER })).rejects.toBeInstanceOf(BadRequest);
+  });
+
+  it("can't touch the other person's photo, or tell that it exists", async () => {
+    const theirs = (await savePhoto(s, OTHER, photo()))!;
+    await expect(editPhoto(s, ME, theirs.id, { caption: "mine now" })).rejects.toBeInstanceOf(NotFound);
+    await expect(deletePhoto(s, ME, theirs.id)).rejects.toBeInstanceOf(NotFound);
+    expect(saved[0].caption).toBe("Lake");
+    expect(removedFiles).toEqual([]);
+  });
+
+  it("deletes the files and the details", async () => {
+    const mine = (await savePhoto(s, ME, photo()))!;
+    await deletePhoto(s, ME, mine.id);
+    expect(saved).toEqual([]);
+    expect(removedFiles).toEqual([mine.id]);
   });
 });
 

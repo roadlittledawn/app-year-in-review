@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/auth/client";
 import type { MyPhoto, ReviewResponse } from "@/lib/photos/types";
 import { sortSlides } from "@/lib/show/slides";
+import { PhotoEditor } from "./photo-editor";
 import { Uploader } from "./uploader";
 import { useUploads } from "./use-uploads";
 
@@ -11,19 +12,22 @@ const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "nume
 // Stored without a time zone, so it's read and shown in the same one.
 const formatDate = (takenAt: string) => dateFormat.format(new Date(`${takenAt}Z`));
 
-function PhotoCard({ photo }: { photo: MyPhoto }) {
+function PhotoCard({ photo, onOpen }: { photo: MyPhoto; onOpen: () => void }) {
   return (
     <li>
+      <button type="button" onClick={onOpen} className="block w-full cursor-pointer text-left">
+        <span className="sr-only">Edit photo:</span>
       <div className="aspect-square overflow-hidden rounded-lg bg-panel">
         {/* Already sized for the grid, so next/image would only add a slower step. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photo.thumbUrl} alt={photo.caption ?? ""} loading="lazy" decoding="async" className="size-full object-cover" />
+        <img crossOrigin="anonymous" src={photo.thumbUrl} alt={photo.caption ?? ""} loading="lazy" decoding="async" className="size-full object-cover" />
       </div>
       <p className={`mt-2 text-sm ${photo.takenAt ? "" : "text-gold"}`}>
         {photo.takenAt ? formatDate(photo.takenAt) : "No date"}
       </p>
       {photo.place && <p className="truncate text-sm text-muted">{photo.place}</p>}
       {photo.caption && <p className="line-clamp-2 text-sm text-muted">{photo.caption}</p>}
+      </button>
     </li>
   );
 }
@@ -47,6 +51,11 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
 
   const onSaved = useCallback(
     (photo: MyPhoto) => setReview((old) => old && { ...old, photos: [...old.photos.filter((p) => p.id !== photo.id), photo] }),
+    [],
+  );
+  const [editing, setEditing] = useState<MyPhoto | null>(null);
+  const onDeleted = useCallback(
+    (id: string) => setReview((old) => old && { ...old, photos: old.photos.filter((p) => p.id !== id) }),
     [],
   );
   const { uploads, add, retry, busy } = useUploads(authBaseUrl, onSaved);
@@ -75,17 +84,27 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
       <Uploader uploads={uploads} busy={busy} onAdd={add} onRetry={retry} />
       <section aria-label="My photos">
         <h2 className="text-2xl font-semibold">My photos ({photos.length})</h2>
-        {undated > 0 && <p className="mt-1 text-sm text-gold">{undated} without a date will play last.</p>}
+        {undated > 0 && <p className="mt-1 text-sm text-gold">{undated} without a date will play last. Select one to add its date.</p>}
         {photos.length === 0 ? (
           <p className="mt-4 text-muted">Nothing here yet. Add your favorites from {review.year}.</p>
         ) : (
           <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {photos.map((photo) => (
-              <PhotoCard key={photo.id} photo={photo} />
+              <PhotoCard key={photo.id} photo={photo} onOpen={() => setEditing(photo)} />
             ))}
           </ul>
         )}
       </section>
+      {editing && (
+        <PhotoEditor
+          key={editing.id}
+          photo={editing}
+          authBaseUrl={authBaseUrl}
+          onSaved={onSaved}
+          onDeleted={onDeleted}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }

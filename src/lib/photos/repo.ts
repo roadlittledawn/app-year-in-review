@@ -43,4 +43,13 @@ export const mongoPhotoRepo: PhotoRepo = {
       throw error;
     }
   },
+  async update(year, ownerEmail, _id, change) {
+    return (await photos()).findOneAndUpdate({ _id, year, ownerEmail }, { $set: change }, { returnDocument: "after" });
+  },
+  async remove(year, ownerEmail, _id) {
+    return (await (await photos()).deleteOne({ _id, year, ownerEmail })).deletedCount === 1;
+  },
+  async owns(year, ownerEmail, _id) {
+    return (await (await photos()).countDocuments({ _id, year, ownerEmail }, { limit: 1 })) === 1;
+  },
 };
