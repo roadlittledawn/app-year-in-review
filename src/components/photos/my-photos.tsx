@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/auth/client";
 import type { MyPhoto, ReviewResponse, ReviewStatus } from "@/lib/photos/types";
 import { sortSlides } from "@/lib/show/slides";
-import { ClipUploader } from "./clip-uploader";
 import { PhotoEditor } from "./photo-editor";
 import { Reveal } from "./reveal";
 import { Uploader } from "./uploader";
@@ -66,7 +65,7 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
     (id: string) => setReview((old) => old && { ...old, photos: old.photos.filter((p) => p.id !== id) }),
     [],
   );
-  const { uploads, add, retry, busy } = useUploads(authBaseUrl, onSaved);
+  const { uploads, leftOut, add, retry, busy } = useUploads(authBaseUrl, onSaved);
   const photos = useMemo(() => sortSlides(review?.photos ?? [], "earliest"), [review]);
 
   if (error && !review) {
@@ -85,8 +84,7 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
   return (
     <div className="flex flex-col gap-10">
       <Reveal authBaseUrl={authBaseUrl} status={review} myCount={photos.length} uploading={busy} onStatus={onStatus} />
-      <Uploader uploads={uploads} busy={busy} onAdd={add} onRetry={retry} />
-      {photos.length > 0 && <ClipUploader authBaseUrl={authBaseUrl} onSaved={onSaved} />}
+      <Uploader uploads={uploads} leftOut={leftOut} busy={busy} onAdd={add} onRetry={retry} />
       <section aria-label="My photos">
         <h2 className="text-2xl font-semibold">My photos ({photos.length})</h2>
         {undated > 0 && <p className="mt-1 text-sm text-gold">{undated} without a date will play last. Select one to add its date.</p>}
