@@ -102,10 +102,10 @@ Multi-photo themes (mosaic, origami), tvOS app, music, family viewing link, vide
 
 ## Tasks
 
-- [ ] **1. feat: scaffold app with clang-auth and deploy**
+- [x] **1. feat: scaffold app with clang-auth and deploy** (manual check pending)
   - Covers: R1, R2
   - Verify: auth tests (missing, expired, wrong app, not a contributor); manual: sign in at the real address
-- [ ] **2. feat(show): add slideshow player with local backup mode**
+- [x] **2. feat(show): add slideshow player with local backup mode** (TV check pending)
   - Covers: R4, R11, R12, R13, R14, R15, R16, R17, R18, N2, N3, N7
   - Verify: sort, metadata and loading tests; a sped-up run of 300 generated large photos; manual: play your exported photos on the TV
 - [ ] **3. feat(photos): add uploads with date, caption and place**

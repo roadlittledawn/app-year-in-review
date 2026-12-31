@@ -17,3 +17,12 @@ body {
   outline: 2px solid var(--color-gold);
   outline-offset: 3px;
 }
+
+/* Slideshow. Only opacity and transform move, so the graphics chip does the work. */
+@keyframes show-in { from { opacity: 0; } }
+@keyframes show-out { to { opacity: 0; } }
+@keyframes show-drift { from { transform: var(--drift-from); } to { transform: var(--drift-to); } }
+
+.show-fade-in { animation: show-in var(--fade) ease-in-out both; will-change: opacity; }
+.show-fade-out { animation: show-out var(--fade) ease-in-out both; will-change: opacity; }
+.show-drift { animation: show-drift linear both; will-change: transform; }
