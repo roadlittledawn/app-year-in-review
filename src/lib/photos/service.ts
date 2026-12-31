@@ -1,0 +1,239 @@
+import type {
+  ClipPresignResponse,
+  MyPhoto,
+  PhotoChange,
+  PhotoFile,
+  PhotoRecord,
+  PhotoSize,
+  PresignResponse,
+  ReviewResponse,
+  ReviewStatus,
+  ShowResponse,
+} from "./types";
+import { SIZES } from "./types";
+
+export interface ReviewState {
+  ready: string[];
+  revealedAt: Date | null;
+}
+
+export interface ReviewRepo {
+  get(year: number): Promise<ReviewState>;
+  /** False once the show has started, when ready can't change any more. */
+  setReady(year: number, email: string, ready: boolean): Promise<boolean>;
+  /** Starts the show if everyone is ready at that moment. False when they aren't. */
+  reveal(year: number, everyone: string[]): Promise<boolean>;
+}
+
+export interface PhotoRepo {
+  listAll(year: number): Promise<PhotoRecord[]>;
+  listByOwner(year: number, ownerEmail: string): Promise<PhotoRecord[]>;
+  countByOthers(year: number, ownerEmail: string): Promise<number>;
+  hasFingerprint(year: number, ownerEmail: string, fingerprint: string): Promise<boolean>;
+  /** False when the id or the owner's fingerprint already exists. */
+  insert(photo: PhotoRecord): Promise<boolean>;
+  findByFingerprint(year: number, ownerEmail: string, fingerprint: string): Promise<PhotoRecord | null>;
+  markClip(year: number, ownerEmail: string, id: string): Promise<PhotoRecord | null>;
+  /** These find a photo only when it belongs to this owner. */
+  update(year: number, ownerEmail: string, id: string, change: PhotoChange): Promise<PhotoRecord | null>;
+  remove(year: number, ownerEmail: string, id: string): Promise<boolean>;
+  owns(year: number, ownerEmail: string, id: string): Promise<boolean>;
+}
+
+export interface PhotoStorage {
+  uploadUrl(year: number, id: string, file: PhotoFile): Promise<string>;
+  viewUrl(year: number, id: string, file: PhotoFile): Promise<string>;
+  exists(year: number, id: string, file: PhotoFile): Promise<boolean>;
+  remove(year: number, id: string): Promise<void>;
+}
+
+export interface Services {
+  year: number;
+  repo: PhotoRepo;
+  reviews: ReviewRepo;
+  /** The two people. Both must be ready before the show can start. */
+  contributors: string[];
+  storage: PhotoStorage;
+  /** Town and region, or null when unknown. */
+  findPlace(lat: number, lng: number): Promise<string | null>;
+}
+
+/** A mistake in the request, safe to show. */
+export class BadRequest extends Error {}
+
+/** Also the answer for someone else's photo, so nobody learns that it exists. */
+export class NotFound extends Error {}
+
+export class NotRevealed extends Error {}
+
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
+
+function optionalText(value: unknown, name: string, max: number): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string" || value.length > max) throw new BadRequest(`${name} isn't valid`);
+  return value.trim() || null;
+}
+
+export function parseTakenAt(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string" && DATE.test(value)) {
+    const date = new Date(`${value}Z`);
+    // Rejects dates that roll over, such as February 30.
+    if (!Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)) return value;
+  }
+  throw new BadRequest("takenAt isn't valid");
+}
+
+const parseCaption = (value: unknown) => optionalText(value, "caption", 500);
+const parsePlace = (value: unknown) => optionalText(value, "place", 200);
+
+function parseLocation(lat: unknown, lng: unknown): { lat: number; lng: number } | null {
+  if ((lat ?? null) === null && (lng ?? null) === null) return null;
+  if (typeof lat !== "number" || typeof lng !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) {
+    throw new BadRequest("location isn't valid");
+  }
+  return { lat, lng };
+}
+
+function fields(body: unknown): Record<string, unknown> {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new BadRequest("Expected an object");
+  return body as Record<string, unknown>;
+}
+
+function parseFingerprint(value: unknown): string {
+  if (typeof value !== "string" || !value || value.length > 300) throw new BadRequest("fingerprint isn't valid");
+  return value;
+}
+
+async function toMyPhoto(s: Services, photo: PhotoRecord): Promise<MyPhoto> {
+  const [thumbUrl, mediumUrl] = await Promise.all([
+    s.storage.viewUrl(photo.year, photo._id, "thumb"),
+    s.storage.viewUrl(photo.year, photo._id, "medium"),
+  ]);
+  const { _id: id, takenAt, caption, place } = photo;
+  return { id, takenAt, caption, place, hasClip: photo.hasClip ?? false, thumbUrl, mediumUrl };
+}
+
+export async function getReview(s: Services, email: string): Promise<ReviewResponse> {
+  const [mine, status] = await Promise.all([s.repo.listByOwner(s.year, email), getStatus(s, email)]);
+  return { year: s.year, photos: await Promise.all(mine.map((photo) => toMyPhoto(s, photo))), ...status };
+}
+
+export async function getStatus(s: Services, email: string): Promise<ReviewStatus> {
+  const [otherCount, state] = await Promise.all([s.repo.countByOthers(s.year, email), s.reviews.get(s.year)]);
+  const others = s.contributors.filter((person) => person !== email);
+  return {
+    otherCount,
+    meReady: state.ready.includes(email),
+    otherReady: others.length > 0 && others.every((person) => state.ready.includes(person)),
+    revealed: state.revealedAt !== null,
+  };
+}
+
+export async function setReady(s: Services, email: string, body: unknown): Promise<ReviewStatus> {
+  const { ready } = fields(body);
+  if (typeof ready !== "boolean") throw new BadRequest("ready must be true or false");
+  if (!(await s.reviews.setReady(s.year, email, ready))) throw new BadRequest("The show has already started");
+  return getStatus(s, email);
+}
+
+/** The reveal. There's no way back, because the photos will have been seen. */
+export async function startShow(s: Services, email: string): Promise<ReviewStatus> {
+  if (s.contributors.length < 2) throw new BadRequest("The show needs two people");
+  if (!(await s.reviews.reveal(s.year, s.contributors))) throw new BadRequest("You both need to be ready first");
+  return getStatus(s, email);
+}
+
+/** Everyone's photos. This is the only place they're combined, and only after the reveal. */
+export async function getShow(s: Services): Promise<ShowResponse> {
+  if ((await s.reviews.get(s.year)).revealedAt === null) throw new NotRevealed("The show hasn't started yet");
+  const photos = await s.repo.listAll(s.year);
+  const slides = await Promise.all(
+    photos.map(async ({ _id: id, takenAt, caption, place, hasClip }) => {
+      const [medium, large, clip] = await Promise.all([
+        s.storage.viewUrl(s.year, id, "medium"),
+        s.storage.viewUrl(s.year, id, "large"),
+        hasClip ? s.storage.viewUrl(s.year, id, "clip") : undefined,
+      ]);
+      return { id, takenAt, caption, place, urls: { medium, large, clip } };
+    }),
+  );
+  return { year: s.year, slides };
+}
+
+/** Upload addresses for one new photo. */
+export async function presign(s: Services, email: string, body: unknown): Promise<PresignResponse> {
+  const fingerprint = parseFingerprint(fields(body).fingerprint);
+  if (await s.repo.hasFingerprint(s.year, email, fingerprint)) return { duplicate: true };
+  const id = crypto.randomUUID();
+  const urls = await Promise.all(SIZES.map(async (size) => [size, await s.storage.uploadUrl(s.year, id, size)] as const));
+  return { duplicate: false, id, urls: Object.fromEntries(urls) as Record<PhotoSize, string> };
+}
+
+/** Saves a photo's details once its files have arrived. Null when it's already saved. */
+export async function savePhoto(s: Services, email: string, body: unknown): Promise<MyPhoto | null> {
+  const input = fields(body);
+  if (typeof input.id !== "string" || !ID.test(input.id)) throw new BadRequest("id isn't valid");
+  const id = input.id;
+  const fingerprint = parseFingerprint(input.fingerprint);
+  const takenAt = parseTakenAt(input.takenAt);
+  const caption = parseCaption(input.caption);
+  const typedPlace = parsePlace(input.place);
+  const location = parseLocation(input.lat, input.lng);
+
+  const arrived = await Promise.all(SIZES.map((size) => s.storage.exists(s.year, id, size)));
+  if (arrived.includes(false)) throw new BadRequest("The photo hasn't finished uploading");
+
+  const photo: PhotoRecord = {
+    _id: id,
+    year: s.year,
+    ownerEmail: email,
+    fingerprint,
+    takenAt,
+    caption,
+    place: typedPlace ?? (location ? await s.findPlace(location.lat, location.lng) : null),
+    lat: location?.lat ?? null,
+    lng: location?.lng ?? null,
+    createdAt: new Date(),
+  };
+  return (await s.repo.insert(photo)) ? toMyPhoto(s, photo) : null;
+}
+
+/** Where to send a Live Photo's clip. The photo it belongs to is found by its fingerprint. */
+export async function presignClip(s: Services, email: string, body: unknown): Promise<ClipPresignResponse> {
+  const photo = await s.repo.findByFingerprint(s.year, email, parseFingerprint(fields(body).fingerprint));
+  if (!photo) return { status: "no-photo" };
+  if (photo.hasClip) return { status: "attached" };
+  return { status: "upload", url: await s.storage.uploadUrl(s.year, photo._id, "clip") };
+}
+
+/** Attaches a clip once its file has arrived. */
+export async function saveClip(s: Services, email: string, body: unknown): Promise<MyPhoto> {
+  const photo = await s.repo.findByFingerprint(s.year, email, parseFingerprint(fields(body).fingerprint));
+  if (!photo) throw new NotFound("Photo not found");
+  if (!(await s.storage.exists(s.year, photo._id, "clip"))) throw new BadRequest("The clip hasn't finished uploading");
+  const saved = await s.repo.markClip(s.year, email, photo._id);
+  if (!saved) throw new NotFound("Photo not found");
+  return toMyPhoto(s, saved);
+}
+
+/** Changes only the details that were sent. An empty one is cleared. */
+export async function editPhoto(s: Services, email: string, id: string, body: unknown): Promise<MyPhoto> {
+  const input = fields(body);
+  const change: PhotoChange = {};
+  if ("takenAt" in input) change.takenAt = parseTakenAt(input.takenAt);
+  if ("caption" in input) change.caption = parseCaption(input.caption);
+  if ("place" in input) change.place = parsePlace(input.place);
+  if (Object.keys(change).length === 0) throw new BadRequest("Nothing to change");
+  const photo = await s.repo.update(s.year, email, id, change);
+  if (!photo) throw new NotFound("Photo not found");
+  return toMyPhoto(s, photo);
+}
+
+export async function deletePhoto(s: Services, email: string, id: string): Promise<void> {
+  if (!(await s.repo.owns(s.year, email, id))) throw new NotFound("Photo not found");
+  // Files first: if that fails, the photo is still listed and can be deleted again.
+  await s.storage.remove(s.year, id);
+  await s.repo.remove(s.year, email, id);
+}

@@ -1,0 +1,108 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { api } from "@/lib/auth/client";
+import type { MyPhoto } from "@/lib/photos/types";
+
+interface Props {
+  photo: MyPhoto;
+  authBaseUrl: string;
+  onSaved: (photo: MyPhoto) => void;
+  onDeleted: (id: string) => void;
+  onClose: () => void;
+}
+
+const field = "mt-1 block min-h-11 w-full rounded-lg border border-white/20 bg-night px-3 py-2";
+
+export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => dialog.current?.showModal(), []);
+
+  const attempt = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      dialog.current?.close();
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Something went wrong");
+      setBusy(false);
+    }
+  };
+
+  const save = (form: FormData) =>
+    attempt(async () => {
+      const date = String(form.get("takenAt") ?? "");
+      const { photo: saved } = await api<{ photo: MyPhoto }>(
+        authBaseUrl,
+        `/api/photos/${photo.id}`,
+        {
+          // Browsers leave the seconds off when they're zero.
+          takenAt: date ? (date.length === 16 ? `${date}:00` : date.slice(0, 19)) : null,
+          caption: form.get("caption"),
+          place: form.get("place"),
+        },
+        "PATCH",
+      );
+      onSaved(saved);
+    });
+
+  const remove = () =>
+    attempt(async () => {
+      await api(authBaseUrl, `/api/photos/${photo.id}`, undefined, "DELETE");
+      onDeleted(photo.id);
+    });
+
+  return (
+    <dialog
+      ref={dialog}
+      onClose={onClose}
+      aria-label="Edit photo"
+      className="m-auto w-[min(42rem,calc(100vw-2rem))] rounded-2xl bg-panel p-5 text-paper backdrop:bg-black/70 sm:p-6"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- already the right size */}
+      <img crossOrigin="anonymous" src={photo.mediumUrl} alt="" className="mx-auto max-h-[45dvh] rounded-lg object-contain" />
+      <form
+        className="mt-5 flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save(new FormData(event.currentTarget));
+        }}
+      >
+        <label className="text-sm text-muted">
+          Date taken
+          <input type="datetime-local" name="takenAt" step={1} defaultValue={photo.takenAt ?? ""} className={`${field} scheme-dark text-base text-paper`} />
+        </label>
+        <label className="text-sm text-muted">
+          Caption
+          <input name="caption" maxLength={500} defaultValue={photo.caption ?? ""} className={`${field} text-base text-paper`} />
+        </label>
+        <label className="text-sm text-muted">
+          Place
+          <input name="place" maxLength={200} defaultValue={photo.place ?? ""} className={`${field} text-base text-paper`} />
+        </label>
+        {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={busy} className="min-h-11 rounded-lg bg-gold px-5 text-night disabled:opacity-50">
+            Save
+          </button>
+          <button type="button" onClick={() => dialog.current?.close()} className="min-h-11 rounded-lg border border-white/30 px-5">
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => (confirming ? void remove() : setConfirming(true))}
+            className="ml-auto min-h-11 rounded-lg px-4 text-red-300 hover:bg-white/10 disabled:opacity-50"
+          >
+            {confirming ? "Really delete?" : "Delete"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
