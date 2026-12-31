@@ -25,6 +25,9 @@ export function database(): Promise<Db> {
 const photos = async (): Promise<Collection<PhotoRecord>> => (await database()).collection<PhotoRecord>("photos");
 
 export const mongoPhotoRepo: PhotoRepo = {
+  async listAll(year) {
+    return (await photos()).find({ year }).sort({ takenAt: 1, _id: 1 }).toArray();
+  },
   async listByOwner(year, ownerEmail) {
     return (await photos()).find({ year, ownerEmail }).sort({ takenAt: 1, _id: 1 }).toArray();
   },

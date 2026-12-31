@@ -1,7 +1,30 @@
-import type { MyPhoto, PhotoChange, PhotoRecord, PhotoSize, PresignResponse, ReviewResponse } from "./types";
+import type {
+  MyPhoto,
+  PhotoChange,
+  PhotoRecord,
+  PhotoSize,
+  PresignResponse,
+  ReviewResponse,
+  ReviewStatus,
+  ShowResponse,
+} from "./types";
 import { SIZES } from "./types";
 
+export interface ReviewState {
+  ready: string[];
+  revealedAt: Date | null;
+}
+
+export interface ReviewRepo {
+  get(year: number): Promise<ReviewState>;
+  /** False once the show has started, when ready can't change any more. */
+  setReady(year: number, email: string, ready: boolean): Promise<boolean>;
+  /** Starts the show if everyone is ready at that moment. False when they aren't. */
+  reveal(year: number, everyone: string[]): Promise<boolean>;
+}
+
 export interface PhotoRepo {
+  listAll(year: number): Promise<PhotoRecord[]>;
   listByOwner(year: number, ownerEmail: string): Promise<PhotoRecord[]>;
   countByOthers(year: number, ownerEmail: string): Promise<number>;
   hasFingerprint(year: number, ownerEmail: string, fingerprint: string): Promise<boolean>;
@@ -23,6 +46,9 @@ export interface PhotoStorage {
 export interface Services {
   year: number;
   repo: PhotoRepo;
+  reviews: ReviewRepo;
+  /** The two people. Both must be ready before the show can start. */
+  contributors: string[];
   storage: PhotoStorage;
   /** Town and region, or null when unknown. */
   findPlace(lat: number, lng: number): Promise<string | null>;
@@ -33,6 +59,8 @@ export class BadRequest extends Error {}
 
 /** Also the answer for someone else's photo, so nobody learns that it exists. */
 export class NotFound extends Error {}
+
+export class NotRevealed extends Error {}
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
@@ -84,8 +112,49 @@ async function toMyPhoto(s: Services, photo: PhotoRecord): Promise<MyPhoto> {
 }
 
 export async function getReview(s: Services, email: string): Promise<ReviewResponse> {
-  const [mine, otherCount] = await Promise.all([s.repo.listByOwner(s.year, email), s.repo.countByOthers(s.year, email)]);
-  return { year: s.year, photos: await Promise.all(mine.map((photo) => toMyPhoto(s, photo))), otherCount };
+  const [mine, status] = await Promise.all([s.repo.listByOwner(s.year, email), getStatus(s, email)]);
+  return { year: s.year, photos: await Promise.all(mine.map((photo) => toMyPhoto(s, photo))), ...status };
+}
+
+export async function getStatus(s: Services, email: string): Promise<ReviewStatus> {
+  const [otherCount, state] = await Promise.all([s.repo.countByOthers(s.year, email), s.reviews.get(s.year)]);
+  const others = s.contributors.filter((person) => person !== email);
+  return {
+    otherCount,
+    meReady: state.ready.includes(email),
+    otherReady: others.length > 0 && others.every((person) => state.ready.includes(person)),
+    revealed: state.revealedAt !== null,
+  };
+}
+
+export async function setReady(s: Services, email: string, body: unknown): Promise<ReviewStatus> {
+  const { ready } = fields(body);
+  if (typeof ready !== "boolean") throw new BadRequest("ready must be true or false");
+  if (!(await s.reviews.setReady(s.year, email, ready))) throw new BadRequest("The show has already started");
+  return getStatus(s, email);
+}
+
+/** The reveal. There's no way back, because the photos will have been seen. */
+export async function startShow(s: Services, email: string): Promise<ReviewStatus> {
+  if (s.contributors.length < 2) throw new BadRequest("The show needs two people");
+  if (!(await s.reviews.reveal(s.year, s.contributors))) throw new BadRequest("You both need to be ready first");
+  return getStatus(s, email);
+}
+
+/** Everyone's photos. This is the only place they're combined, and only after the reveal. */
+export async function getShow(s: Services): Promise<ShowResponse> {
+  if ((await s.reviews.get(s.year)).revealedAt === null) throw new NotRevealed("The show hasn't started yet");
+  const photos = await s.repo.listAll(s.year);
+  const slides = await Promise.all(
+    photos.map(async ({ _id: id, takenAt, caption, place }) => {
+      const [medium, large] = await Promise.all([
+        s.storage.viewUrl(s.year, id, "medium"),
+        s.storage.viewUrl(s.year, id, "large"),
+      ]);
+      return { id, takenAt, caption, place, urls: { medium, large } };
+    }),
+  );
+  return { year: s.year, slides };
 }
 
 /** Upload addresses for one new photo. */

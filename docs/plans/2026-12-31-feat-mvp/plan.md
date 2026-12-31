@@ -114,7 +114,7 @@ Multi-photo themes (mosaic, origami), Live Photo playback, tvOS app, music, fami
 - [x] **4. feat(photos): edit and delete own photos**
   - Covers: R5, R6, R7
   - Verify: tests that another person's photo can't be changed; manual: edit one photo
-- [ ] **5. feat(review): add ready states and reveal**
+- [x] **5. feat(review): add ready states and reveal**
   - Covers: R8, R9, R10, N1
   - Verify: tests that nothing leaks before the reveal; manual: full rehearsal using test data
 - [ ] **6. docs: close out mvp plan**

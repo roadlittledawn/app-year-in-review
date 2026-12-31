@@ -10,7 +10,7 @@ export default async function Home() {
   return (
     <main className="mx-auto max-w-6xl px-5 py-10 sm:py-14">
       <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">{reviewYear()} in Review</h1>
-      <p className="mt-2 mb-8 text-muted">Hi {auth.identity.name}. Only you can see the photos you add here.</p>
+      <p className="mt-2 mb-8 text-muted">Hi {auth.identity.name}. Your photos stay hidden from the other person until the show starts.</p>
       <MyPhotos authBaseUrl={authSettings().authBaseUrl} />
     </main>
   );

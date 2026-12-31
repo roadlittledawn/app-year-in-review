@@ -29,11 +29,31 @@ export interface MyPhoto {
   mediumUrl: string;
 }
 
-export interface ReviewResponse {
+/** With the count, this is all anyone learns about the other person before the reveal. */
+export interface ReviewStatus {
+  otherCount: number;
+  meReady: boolean;
+  otherReady: boolean;
+  revealed: boolean;
+}
+
+export interface ReviewResponse extends ReviewStatus {
   year: number;
   photos: MyPhoto[];
-  /** All anyone learns about the other person's photos before the reveal. */
-  otherCount: number;
+}
+
+/** One photo in the show, from either person. */
+export interface ShowSlide {
+  id: string;
+  takenAt: string | null;
+  caption: string | null;
+  place: string | null;
+  urls: Record<"medium" | "large", string>;
+}
+
+export interface ShowResponse {
+  year: number;
+  slides: ShowSlide[];
 }
 
 export type PresignResponse = { duplicate: true } | { duplicate: false; id: string; urls: Record<PhotoSize, string> };

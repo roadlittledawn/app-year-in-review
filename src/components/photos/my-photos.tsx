@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/auth/client";
-import type { MyPhoto, ReviewResponse } from "@/lib/photos/types";
+import type { MyPhoto, ReviewResponse, ReviewStatus } from "@/lib/photos/types";
 import { sortSlides } from "@/lib/show/slides";
 import { PhotoEditor } from "./photo-editor";
+import { Reveal } from "./reveal";
 import { Uploader } from "./uploader";
 import { useUploads } from "./use-uploads";
 
@@ -53,6 +54,7 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
     (photo: MyPhoto) => setReview((old) => old && { ...old, photos: [...old.photos.filter((p) => p.id !== photo.id), photo] }),
     [],
   );
+  const onStatus = useCallback((status: ReviewStatus) => setReview((old) => old && { ...old, ...status }), []);
   const [editing, setEditing] = useState<MyPhoto | null>(null);
   const onDeleted = useCallback(
     (id: string) => setReview((old) => old && { ...old, photos: old.photos.filter((p) => p.id !== id) }),
@@ -76,11 +78,7 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
   const undated = photos.filter((photo) => !photo.takenAt).length;
   return (
     <div className="flex flex-col gap-10">
-      <p className="text-lg text-muted">
-        {review.otherCount === 0
-          ? "The other person hasn't added any photos yet."
-          : `The other person has added ${review.otherCount} ${review.otherCount === 1 ? "photo" : "photos"}. No peeking.`}
-      </p>
+      <Reveal authBaseUrl={authBaseUrl} status={review} myCount={photos.length} uploading={busy} onStatus={onStatus} />
       <Uploader uploads={uploads} busy={busy} onAdd={add} onRetry={retry} />
       <section aria-label="My photos">
         <h2 className="text-2xl font-semibold">My photos ({photos.length})</h2>

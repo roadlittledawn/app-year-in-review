@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { placeName } from "./place";
-import { BadRequest, deletePhoto, editPhoto, getReview, NotFound, presign, savePhoto, type Services } from "./service";
+import { BadRequest, deletePhoto, editPhoto, getReview, getShow, NotFound, NotRevealed, presign, savePhoto, setReady, startShow, type ReviewState, type Services } from "./service";
 import type { PhotoRecord } from "./types";
 
 const ME = "me@example.com";
@@ -8,17 +8,34 @@ const OTHER = "other@example.com";
 let saved: PhotoRecord[];
 let missing: string[];
 let removedFiles: string[];
+let state: ReviewState;
 let s: Services;
 
 beforeEach(() => {
   saved = [];
   missing = [];
   removedFiles = [];
+  state = { ready: [], revealedAt: null };
   const same = (p: PhotoRecord, q: Pick<PhotoRecord, "year" | "ownerEmail" | "fingerprint">) =>
     p.year === q.year && p.ownerEmail === q.ownerEmail && p.fingerprint === q.fingerprint;
   s = {
     year: 2026,
+    contributors: [ME, OTHER],
+    reviews: {
+      get: async () => state,
+      setReady: async (_year, email, ready) => {
+        if (state.revealedAt) return false;
+        state.ready = [...state.ready.filter((e) => e !== email), ...(ready ? [email] : [])];
+        return true;
+      },
+      reveal: async (_year, everyone) => {
+        if (!state.revealedAt && !everyone.every((e) => state.ready.includes(e))) return false;
+        state.revealedAt ??= new Date();
+        return true;
+      },
+    },
     repo: {
+      listAll: async (year) => saved.filter((p) => p.year === year),
       listByOwner: async (year, ownerEmail) => saved.filter((p) => p.year === year && p.ownerEmail === ownerEmail),
       countByOthers: async (year, ownerEmail) => saved.filter((p) => p.year === year && p.ownerEmail !== ownerEmail).length,
       hasFingerprint: async (year, ownerEmail, fingerprint) => saved.some((p) => same(p, { year, ownerEmail, fingerprint })),
@@ -153,6 +170,53 @@ describe("getReview", () => {
     expect(review.otherCount).toBe(1);
     const sent = JSON.stringify(review);
     for (const secret of ["secret", "Hidden Town", OTHER, saved[1]._id]) expect(sent).not.toContain(secret);
+  });
+});
+
+describe("the reveal", () => {
+  const add = async () => {
+    await savePhoto(s, ME, photo({ caption: "mine" }));
+    await savePhoto(s, OTHER, photo({ caption: "secret", place: "Hidden Town", takenAt: "2026-03-03T03:03:03" }));
+  };
+
+  it("needs both people, and leaks nothing before that", async () => {
+    await add();
+    const theirs = saved[1]._id;
+    for (const ready of [[], [ME], [OTHER], [ME, OTHER]]) {
+      state = { ready, revealedAt: null };
+      await expect(getShow(s)).rejects.toBeInstanceOf(NotRevealed);
+      const sent = JSON.stringify(await getReview(s, ME));
+      for (const secret of ["secret", "Hidden Town", "2026-03-03", theirs, OTHER]) expect(sent).not.toContain(secret);
+    }
+  });
+
+  it("won't start until both are ready, and ready can be undone", async () => {
+    await expect(startShow(s, ME)).rejects.toThrow("both need to be ready");
+    expect(await setReady(s, ME, { ready: true })).toMatchObject({ meReady: true, otherReady: false });
+    expect(await getReview(s, OTHER)).toMatchObject({ meReady: false, otherReady: true });
+    await setReady(s, OTHER, { ready: true });
+    await setReady(s, ME, { ready: false });
+    await expect(startShow(s, OTHER)).rejects.toBeInstanceOf(BadRequest);
+    expect(state.revealedAt).toBeNull();
+  });
+
+  it("shows everyone's photos once started, and can't be undone", async () => {
+    await add();
+    await setReady(s, ME, { ready: true });
+    await setReady(s, OTHER, { ready: true });
+    expect(await startShow(s, OTHER)).toMatchObject({ revealed: true });
+    expect((await getShow(s)).slides.map((slide) => slide.caption)).toEqual(["mine", "secret"]);
+    expect(JSON.stringify(await getShow(s))).not.toContain("@");
+    await expect(setReady(s, ME, { ready: false })).rejects.toThrow("already started");
+    expect(await startShow(s, ME)).toMatchObject({ revealed: true });
+  });
+
+  it("refuses to start with only one contributor, and a bad ready value", async () => {
+    await expect(setReady(s, ME, { ready: "yes" })).rejects.toBeInstanceOf(BadRequest);
+    s.contributors = [ME];
+    state.ready = [ME];
+    await expect(startShow(s, ME)).rejects.toThrow("two people");
+    expect(await getReview(s, ME)).toMatchObject({ otherReady: false });
   });
 });
 
