@@ -25,7 +25,9 @@ export const s3Storage: PhotoStorage = {
     const signingDate = new Date(Math.floor(Date.now() / (6 * HOUR * 1000)) * 6 * HOUR * 1000);
     const command = new GetObjectCommand({
       ...location(year, id, size),
-      ResponseCacheControl: "private, max-age=604800, immutable",
+      // Part of the link. Pages must load these with crossOrigin set: a copy saved without it
+      // is refused later. If that ever changes, change this value so browsers fetch new copies.
+      ResponseCacheControl: "private, max-age=604801, immutable",
     });
     return getSignedUrl(s3(), command, { expiresIn: 18 * HOUR, signingDate });
   },
