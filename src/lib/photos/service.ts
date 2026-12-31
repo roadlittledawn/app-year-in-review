@@ -107,12 +107,14 @@ function parseFingerprint(value: unknown): string {
 }
 
 async function toMyPhoto(s: Services, photo: PhotoRecord): Promise<MyPhoto> {
-  const [thumbUrl, mediumUrl] = await Promise.all([
+  const hasClip = photo.hasClip ?? false;
+  const [thumbUrl, mediumUrl, clipUrl] = await Promise.all([
     s.storage.viewUrl(photo.year, photo._id, "thumb"),
     s.storage.viewUrl(photo.year, photo._id, "medium"),
+    hasClip ? s.storage.viewUrl(photo.year, photo._id, "clip") : null,
   ]);
   const { _id: id, takenAt, caption, place } = photo;
-  return { id, takenAt, caption, place, hasClip: photo.hasClip ?? false, thumbUrl, mediumUrl };
+  return { id, takenAt, caption, place, hasClip, playClip: photo.playClip ?? true, clipUrl, thumbUrl, mediumUrl };
 }
 
 export async function getReview(s: Services, email: string): Promise<ReviewResponse> {
@@ -150,11 +152,11 @@ export async function getShow(s: Services): Promise<ShowResponse> {
   if ((await s.reviews.get(s.year)).revealedAt === null) throw new NotRevealed("The show hasn't started yet");
   const photos = await s.repo.listAll(s.year);
   const slides = await Promise.all(
-    photos.map(async ({ _id: id, takenAt, caption, place, hasClip }) => {
+    photos.map(async ({ _id: id, takenAt, caption, place, hasClip, playClip }) => {
       const [medium, large, clip] = await Promise.all([
         s.storage.viewUrl(s.year, id, "medium"),
         s.storage.viewUrl(s.year, id, "large"),
-        hasClip ? s.storage.viewUrl(s.year, id, "clip") : undefined,
+        hasClip && playClip !== false ? s.storage.viewUrl(s.year, id, "clip") : undefined,
       ]);
       return { id, takenAt, caption, place, urls: { medium, large, clip } };
     }),
@@ -225,6 +227,10 @@ export async function editPhoto(s: Services, email: string, id: string, body: un
   if ("takenAt" in input) change.takenAt = parseTakenAt(input.takenAt);
   if ("caption" in input) change.caption = parseCaption(input.caption);
   if ("place" in input) change.place = parsePlace(input.place);
+  if ("playClip" in input) {
+    if (typeof input.playClip !== "boolean") throw new BadRequest("playClip must be true or false");
+    change.playClip = input.playClip;
+  }
   if (Object.keys(change).length === 0) throw new BadRequest("Nothing to change");
   const photo = await s.repo.update(s.year, email, id, change);
   if (!photo) throw new NotFound("Photo not found");

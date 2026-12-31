@@ -1,15 +1,41 @@
-import { expect, it } from "vitest";
-import { pairClips } from "./pairs";
+import { describe, expect, it } from "vitest";
+import { isPhoneOrTablet, pairFiles } from "./pairs";
 
 const file = (name: string, type: string) => ({ name, type });
+const names = (files: { name: string }[]) => files.map((f) => f.name);
 
-it("pairs clips with photos of the same name, whatever the case", () => {
-  const { pairs, alone } = pairClips([
-    file("IMG_1.JPG", "image/jpeg"),
-    file("IMG_2.jpg", "image/jpeg"),
-    file("img_1.mp4", "video/mp4"),
-    file("IMG_9.mp4", "video/mp4"),
-  ]);
-  expect(pairs.map((p) => [p.photo.name, p.clip.name])).toEqual([["IMG_1.JPG", "img_1.mp4"]]);
-  expect(alone.map((f) => f.name)).toEqual(["IMG_9.mp4"]);
+describe("pairFiles", () => {
+  it("pairs clips with photos of the same name, whatever the case, and lists everything else", () => {
+    const { items, unmatched, unsupported } = pairFiles([
+      file("IMG_1.JPG", "image/jpeg"),
+      file("IMG_2.png", "image/png"),
+      file("img_1.mp4", "video/mp4"),
+      file("IMG_9.mp4", "video/mp4"),
+      file("IMG_2.mov", "video/quicktime"),
+      file("IMG_3.HEIC", "image/heic"),
+      file("IMG_4.heic", ""),
+      file(".DS_Store", ""),
+    ]);
+    expect(items.map(({ photo, clip }) => [photo.name, clip?.name ?? null])).toEqual([
+      ["IMG_1.JPG", "img_1.mp4"],
+      ["IMG_2.png", null],
+      ["IMG_3.HEIC", null],
+      ["IMG_4.heic", null],
+    ]);
+    expect(names(unmatched)).toEqual(["IMG_9.mp4"]);
+    expect(names(unsupported)).toEqual(["IMG_2.mov"]);
+  });
+});
+
+describe("isPhoneOrTablet", () => {
+  const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15";
+  it.each([
+    ["iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", 5, true],
+    ["iPad, which says it's a Mac", mac, 5, true],
+    ["Android", "Mozilla/5.0 (Linux; Android 15; Pixel 9)", 5, true],
+    ["Mac", mac, 0, false],
+    ["Windows with a touch screen", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 10, false],
+  ])("%s", (_name, userAgent, maxTouchPoints, expected) => {
+    expect(isPhoneOrTablet({ userAgent, maxTouchPoints })).toBe(expected);
+  });
 });

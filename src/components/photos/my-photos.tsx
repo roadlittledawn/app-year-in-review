@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/auth/client";
 import type { MyPhoto, ReviewResponse, ReviewStatus } from "@/lib/photos/types";
 import { sortSlides } from "@/lib/show/slides";
-import { ClipUploader } from "./clip-uploader";
 import { PhotoEditor } from "./photo-editor";
 import { Reveal } from "./reveal";
 import { Uploader } from "./uploader";
@@ -20,7 +19,11 @@ function PhotoCard({ photo, onOpen }: { photo: MyPhoto; onOpen: () => void }) {
       <button type="button" onClick={onOpen} className="block w-full cursor-pointer text-left">
         <span className="sr-only">Edit photo:</span>
       <div className="relative aspect-square overflow-hidden rounded-lg bg-panel">
-        {photo.hasClip && <span className="absolute top-2 left-2 rounded bg-night/80 px-2 py-0.5 text-xs">Live</span>}
+        {photo.hasClip && (
+          <span className={`absolute top-2 left-2 rounded bg-night/80 px-2 py-0.5 text-xs ${photo.playClip ? "" : "text-muted"}`}>
+            {photo.playClip ? "Live" : "Live off"}
+          </span>
+        )}
         {/* Already sized for the grid, so next/image would only add a slower step. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img crossOrigin="anonymous" src={photo.thumbUrl} alt={photo.caption ?? ""} loading="lazy" decoding="async" className="size-full object-cover" />
@@ -62,7 +65,7 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
     (id: string) => setReview((old) => old && { ...old, photos: old.photos.filter((p) => p.id !== id) }),
     [],
   );
-  const { uploads, add, retry, busy } = useUploads(authBaseUrl, onSaved);
+  const { uploads, leftOut, add, retry, busy } = useUploads(authBaseUrl, onSaved);
   const photos = useMemo(() => sortSlides(review?.photos ?? [], "earliest"), [review]);
 
   if (error && !review) {
@@ -81,8 +84,7 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
   return (
     <div className="flex flex-col gap-10">
       <Reveal authBaseUrl={authBaseUrl} status={review} myCount={photos.length} uploading={busy} onStatus={onStatus} />
-      <Uploader uploads={uploads} busy={busy} onAdd={add} onRetry={retry} />
-      {photos.length > 0 && <ClipUploader authBaseUrl={authBaseUrl} onSaved={onSaved} />}
+      <Uploader uploads={uploads} leftOut={leftOut} busy={busy} onAdd={add} onRetry={retry} />
       <section aria-label="My photos">
         <h2 className="text-2xl font-semibold">My photos ({photos.length})</h2>
         {undated > 0 && <p className="mt-1 text-sm text-gold">{undated} without a date will play last. Select one to add its date.</p>}

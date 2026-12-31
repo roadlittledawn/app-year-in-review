@@ -17,6 +17,7 @@ const field = "mt-1 block min-h-11 w-full rounded-lg border border-white/20 bg-n
 export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +46,7 @@ export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }:
           takenAt: date ? (date.length === 16 ? `${date}:00` : date.slice(0, 19)) : null,
           caption: form.get("caption"),
           place: form.get("place"),
+          ...(photo.hasClip && { playClip: form.has("playClip") }),
         },
         "PATCH",
       );
@@ -64,8 +66,26 @@ export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }:
       aria-label="Edit photo"
       className="m-auto w-[min(42rem,calc(100vw-2rem))] rounded-2xl bg-panel p-5 text-paper backdrop:bg-black/70 sm:p-6"
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- already the right size */}
-      <img crossOrigin="anonymous" src={photo.mediumUrl} alt="" className="mx-auto max-h-[45dvh] rounded-lg object-contain" />
+      <div className="relative mx-auto w-fit">
+        {/* eslint-disable-next-line @next/next/no-img-element -- already the right size */}
+        <img crossOrigin="anonymous" src={photo.mediumUrl} alt="" className="max-h-[45dvh] rounded-lg object-contain" />
+        {previewing && photo.clipUrl && (
+          <video
+            crossOrigin="anonymous"
+            src={photo.clipUrl}
+            autoPlay
+            muted
+            playsInline
+            aria-hidden="true"
+            className="absolute inset-0 size-full rounded-lg object-contain"
+            onEnded={() => setPreviewing(false)}
+            onError={() => {
+              setPreviewing(false);
+              setError("This clip couldn't be played.");
+            }}
+          />
+        )}
+      </div>
       <form
         className="mt-5 flex flex-col gap-4"
         onSubmit={(event) => {
@@ -85,6 +105,25 @@ export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }:
           Place
           <input name="place" maxLength={200} defaultValue={photo.place ?? ""} className={`${field} text-base text-paper`} />
         </label>
+        {photo.hasClip && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3">
+              <input type="checkbox" name="playClip" defaultChecked={photo.playClip} className="size-5 accent-gold" />
+              Play Live Photo in the show
+            </label>
+            <button
+              type="button"
+              disabled={previewing}
+              onClick={() => {
+                setError(null);
+                setPreviewing(true);
+              }}
+              className="min-h-11 rounded-lg border border-white/30 px-4 hover:border-gold disabled:opacity-50"
+            >
+              Preview clip
+            </button>
+          </div>
+        )}
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={busy} className="min-h-11 rounded-lg bg-gold px-5 text-night disabled:opacity-50">
