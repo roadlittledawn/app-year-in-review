@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@theme {
+  --color-night: #0b0d12;
+  --color-panel: #161a22;
+  --color-paper: #f4efe6;
+  --color-muted: #a9a59c;
+  --color-gold: #e9b44c;
+}
+
+body {
+  background: var(--color-night);
+  color: var(--color-paper);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+}
