@@ -87,7 +87,7 @@ export function MyPhotos({ authBaseUrl, year }: { authBaseUrl: string; year: num
     <div className="flex flex-col gap-10">
       <Reveal authBaseUrl={authBaseUrl} year={year} status={review} myCount={photos.length} uploading={busy} onStatus={onStatus} />
       {review.revealed && <FamilyLinkSection authBaseUrl={authBaseUrl} year={year} />}
-      <Uploader year={year} started={review.revealed} uploads={uploads} leftOut={leftOut} busy={busy} onAdd={add} onRetry={retry} />
+      <Uploader authBaseUrl={authBaseUrl} year={year} started={review.revealed} uploads={uploads} leftOut={leftOut} busy={busy} onAdd={add} onRetry={retry} />
       <section aria-label="My photos">
         <h2 className="text-2xl font-semibold">My photos ({photos.length})</h2>
         {undated > 0 && <p className="mt-1 text-sm text-gold">{undated} without a date will play last. Select one to add its date.</p>}

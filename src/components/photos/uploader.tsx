@@ -1,14 +1,17 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { checkYears, type YearCheck } from "@/lib/photos/other-years";
+import { api } from "@/lib/auth/client";
+import { inspectChoice, type Choice } from "@/lib/photos/choice";
 import { isPhoneOrTablet, leaveOutHeic } from "@/lib/photos/pairs";
-import { canOpen } from "@/lib/photos/prepare";
+import { canOpen, fingerprint } from "@/lib/photos/prepare";
+import type { PhotoCheckResponse } from "@/lib/photos/types";
 import { readMetadata } from "@/lib/show/metadata";
 import { AddDialog } from "./add-dialog";
 import type { LeftOut, Upload } from "./use-uploads";
 
 interface Props {
+  authBaseUrl: string;
   year: number;
   /** The show has started, so adding anything needs confirming. */
   started: boolean;
@@ -41,7 +44,7 @@ function summary(uploads: Upload[]): string {
     .join(" ");
 }
 
-export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry }: Props) {
+export function Uploader({ authBaseUrl, year, started, uploads, leftOut, busy, onAdd, onRetry }: Props) {
   const failed = uploads.filter((upload) => upload.status === "failed");
   const finished = uploads.filter((upload) => upload.status === "done" || upload.status === "failed").length;
   // Starts as photos only, so a phone never offers video, even for a moment.
@@ -49,14 +52,19 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
   const { unmatched, unsupported, heicCount } = leftOut;
   const [checking, setChecking] = useState(false);
   /** Waiting for an answer: a new choice of files, or another try at the ones that failed. */
-  const [asking, setAsking] = useState<(YearCheck<File> & { heicCount: number }) | "retry" | null>(null);
+  const [asking, setAsking] = useState<{ choice: Choice<File>; heicCount: number } | "retry" | null>(null);
 
   const choose = async (chosen: File[]) => {
     setChecking(true);
     const { files, heicCount } = await leaveOutHeic(chosen, canOpen);
-    const check = await checkYears(files, year, async (photo) => (await readMetadata(photo)).takenAt);
+    const choice = await inspectChoice(
+      files,
+      year,
+      async (photo) => ({ fingerprint: await fingerprint(photo), takenAt: (await readMetadata(photo)).takenAt }),
+      async (photos) => (await api<PhotoCheckResponse>(authBaseUrl, `/api/years/${year}/photos/check`, { photos })).results,
+    );
     setChecking(false);
-    if (check.photoCount > 0 && (started || check.otherCount > 0)) setAsking({ ...check, heicCount });
+    if (choice.fresh.size > 0 && (started || choice.others.size > 0 || choice.similar.size > 0)) setAsking({ choice, heicCount });
     else onAdd(files, false, heicCount);
   };
   const retry = () => {
@@ -84,7 +92,7 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
         htmlFor="add-photos"
         className="grid min-h-28 cursor-pointer place-items-center rounded-xl border border-dashed border-white/30 bg-panel px-4 text-center text-lg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-gold hover:border-gold"
       >
-        {checking ? "Checking dates…" : "Add photos"}
+        {checking ? "Checking photos…" : "Add photos"}
       </label>
 
       {uploads.length > 0 && (
@@ -146,9 +154,8 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
         <AddDialog
           year={year}
           started={started}
-          others={asking !== "retry" && asking.otherCount > 0 ? asking : null}
-          onAdd={() => (asking === "retry" ? onRetry(started) : onAdd(asking.files, started, asking.heicCount))}
-          onLeaveOut={() => asking !== "retry" && onAdd(asking.withoutOthers, started, asking.heicCount)}
+          choice={asking === "retry" ? null : asking.choice}
+          onAdd={(files) => (asking === "retry" ? onRetry(started) : onAdd(files, started, asking.heicCount))}
           onClose={() => setAsking(null)}
         />
       )}

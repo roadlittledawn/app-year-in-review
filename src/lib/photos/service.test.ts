@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { placeName } from "./place";
-import { BadRequest, deletePhoto, editPhoto, getPreview, getReview, getShow, NotFound, NotRevealed, presign, presignClip, saveClip, savePhoto, setReady, ShowStarted, startShow, type ReviewState, type Services } from "./service";
+import { BadRequest, checkPhotos, deletePhoto, editPhoto, getPreview, getReview, getShow, NotFound, NotRevealed, presign, presignClip, saveClip, savePhoto, setReady, ShowStarted, startShow, type ReviewState, type Services } from "./service";
 import type { PhotoRecord } from "./types";
 
 const ME = "me@example.com";
@@ -135,6 +135,32 @@ describe("uploads", () => {
     photo({ lat: "45" }),
   ])("refuses a bad request (%#)", async (body) => {
     await expect(savePhoto(s, ME, body)).rejects.toBeInstanceOf(BadRequest);
+  });
+});
+
+describe("checking for photos already added", () => {
+  const ask = async (photos: unknown, year = 2026) => (await checkPhotos({ ...s, year }, ME, { photos })).results;
+  const at = "2026-07-04T18:22:10";
+
+  it("tells the same file, the same moment and a new photo apart", async () => {
+    await savePhoto(s, ME, photo({ fingerprint: "a", takenAt: at }));
+    await savePhoto(s, ME, photo({ fingerprint: "undated", takenAt: null }));
+    const asked = [{ fingerprint: "a", takenAt: at }, { fingerprint: "b", takenAt: at }, { fingerprint: "c", takenAt: "2026-07-04T18:22:11" }, { fingerprint: "d", takenAt: null }, { fingerprint: "a" }];
+    expect(await ask(asked)).toEqual(["added", "similar", "new", "new", "added"]);
+    expect(await ask(asked, 2027)).toEqual(["new", "new", "new", "new", "new"]);
+    expect(await ask([])).toEqual([]);
+    expect(saved).toHaveLength(2);
+  });
+
+  it("never hints at the other person's photos", async () => {
+    await savePhoto(s, OTHER, photo({ fingerprint: "a", takenAt: at }));
+    expect(await ask([{ fingerprint: "a", takenAt: at }, { fingerprint: "b", takenAt: at }])).toEqual(["new", "new"]);
+  });
+
+  it("refuses a bad request", async () => {
+    for (const photos of [undefined, "a", [null], [{}], [{ fingerprint: "a", takenAt: "soon" }], Array(5001).fill({ fingerprint: "a" })]) {
+      await expect(ask(photos)).rejects.toBeInstanceOf(BadRequest);
+    }
   });
 });
 
@@ -339,6 +365,14 @@ describe("adding once the show has started", () => {
     expect(await presignClip(s, ME, { fingerprint: "b", ...confirmed })).toMatchObject({ status: "upload" });
     expect(await saveClip(s, ME, { fingerprint: "b", ...confirmed })).toMatchObject({ hasClip: true });
     expect((await getShow(s)).slides).toHaveLength(2);
+  });
+
+  it("isn't needed for files that are already here", async () => {
+    await savePhoto(s, ME, photo({ fingerprint: "a" }));
+    await saveClip(s, ME, { fingerprint: "a" });
+    state = { ready: [ME, OTHER], revealedAt: new Date() };
+    expect(await presign(s, ME, { fingerprint: "a" })).toEqual({ duplicate: true });
+    expect(await presignClip(s, ME, { fingerprint: "a" })).toEqual({ status: "attached" });
   });
 
   it("isn't needed to edit or delete", async () => {

@@ -106,3 +106,10 @@ export interface YearsResponse {
   /** The year that can be started now, if there is one. */
   canStart: number | null;
 }
+
+/** `added`: this exact file is here. `similar`: a different file with the same date and time is. */
+export type PhotoCheck = "added" | "similar" | "new";
+
+export interface PhotoCheckResponse {
+  results: PhotoCheck[];
+}

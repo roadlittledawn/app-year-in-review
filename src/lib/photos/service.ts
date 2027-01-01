@@ -2,6 +2,7 @@ import type { FamilyLinkRepo } from "./family";
 import type {
   ClipPresignResponse,
   MyPhoto,
+  PhotoCheckResponse,
   PhotoChange,
   PhotoFile,
   PhotoRecord,
@@ -189,11 +190,29 @@ export async function getPreview(s: Services, email: string): Promise<ShowRespon
   return { year: s.year, slides: await Promise.all(photos.map((photo) => toSlide(s, photo))) };
 }
 
+const MAX_CHECKED = 5000;
+
+/**
+ * Which of these photos are already here, looking only at this person's own. The same photo from a
+ * phone and from a Mac is two different files, so the same date and time counts as similar.
+ */
+export async function checkPhotos(s: Services, email: string, body: unknown): Promise<PhotoCheckResponse> {
+  const { photos } = fields(body);
+  if (!Array.isArray(photos) || photos.length > MAX_CHECKED) throw new BadRequest("photos isn't valid");
+  const asked = photos.map(fields).map((photo) => ({ fingerprint: parseFingerprint(photo.fingerprint), takenAt: parseTakenAt(photo.takenAt) }));
+  const mine = await s.repo.listByOwner(s.year, email);
+  const files = new Set(mine.map((photo) => photo.fingerprint));
+  const times = new Set(mine.map((photo) => photo.takenAt));
+  return {
+    results: asked.map(({ fingerprint, takenAt }) => (files.has(fingerprint) ? "added" : takenAt && times.has(takenAt) ? "similar" : "new")),
+  };
+}
+
 /** Upload addresses for one new photo. */
 export async function presign(s: Services, email: string, body: unknown): Promise<PresignResponse> {
   const fingerprint = parseFingerprint(fields(body).fingerprint);
-  await checkAdding(s, body);
   if (await s.repo.hasFingerprint(s.year, email, fingerprint)) return { duplicate: true };
+  await checkAdding(s, body);
   const id = crypto.randomUUID();
   const urls = await Promise.all(SIZES.map(async (size) => [size, await s.storage.uploadUrl(s.year, id, size)] as const));
   return { duplicate: false, id, urls: Object.fromEntries(urls) as Record<PhotoSize, string> };
@@ -231,10 +250,10 @@ export async function savePhoto(s: Services, email: string, body: unknown): Prom
 
 /** Where to send a Live Photo's clip. The photo it belongs to is found by its fingerprint. */
 export async function presignClip(s: Services, email: string, body: unknown): Promise<ClipPresignResponse> {
-  await checkAdding(s, body);
   const photo = await s.repo.findByFingerprint(s.year, email, parseFingerprint(fields(body).fingerprint));
   if (!photo) return { status: "no-photo" };
   if (photo.hasClip) return { status: "attached" };
+  await checkAdding(s, body);
   return { status: "upload", url: await s.storage.uploadUrl(s.year, photo._id, "clip") };
 }
 

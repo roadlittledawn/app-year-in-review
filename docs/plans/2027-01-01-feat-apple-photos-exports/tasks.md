@@ -28,7 +28,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Covers: R1, R2, R4
   - Verify: unit tests for leaving HEIC photos out with their clips. Manual: add HEIC photos in Safari with dates and places kept; choose the same folder in Chrome and see one message
 
-- [ ] **4. feat(photos): ask about photos that look already added**
+- [x] **4. feat(photos): ask about photos that look already added**
   - Covers: R8, R9, R10, N2
   - Verify: service tests: exact, same-second and new photos; nothing about the other person's photos; nothing across years; bad requests refused. Unit tests for what each combination of checkboxes adds. Manual: choose the same folder twice and see no questions; add a JPEG copy of an added HEIC and see it offered as a skip
 
