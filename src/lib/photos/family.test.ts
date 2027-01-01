@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { createFamilyLink, listFamilyLinks, replaceFamilyLink, turnOffFamilyLink } from "./family";
+import { createFamilyLink, getFamilyShow, listFamilyLinks, replaceFamilyLink, turnOffFamilyLink } from "./family";
 import { BadRequest, type Services } from "./service";
+import type { PhotoRecord } from "./types";
 
 let links: Map<number, string | null>;
 let s: Services;
+let photos: PhotoRecord[];
 
 beforeEach(() => {
   links = new Map([[2026, null]]); // Revealed years only, as in the database.
+  photos = [];
   s = {
+    repo: { listAll: async (year: number) => photos.filter((p) => p.year === year) },
+    storage: { viewUrl: async (year: number, id: string, file: string) => `get:${year}/${id}/${file}` },
     familyLinks: {
       list: async () => [...links].map(([year, token]) => ({ year, token })),
       create: async (year, token) => {
@@ -16,6 +21,7 @@ beforeEach(() => {
         return links.get(year) ?? null;
       },
       set: async (year, token) => links.has(year) && !!links.set(year, token),
+      findYear: async (token) => [...links].find(([, saved]) => saved === token)?.[0] ?? null,
     },
   } as Partial<Services> as Services;
 });
@@ -47,5 +53,42 @@ describe("the family link", () => {
       }
     }
     expect([...links.keys()]).toEqual([2026]);
+  });
+});
+
+describe("watching with the link", () => {
+  const photo = (change: Partial<PhotoRecord> = {}): PhotoRecord => ({
+    _id: "a", year: 2026, ownerEmail: "me@example.com", fingerprint: "IMG_1", takenAt: "2026-07-04T18:22:10",
+    caption: "Lake", place: "Portland, Oregon", lat: 45.5, lng: -122.6, createdAt: new Date(), ...change,
+  });
+
+  it("sends exactly what the slideshow needs, from both people", async () => {
+    photos = [photo({ hasClip: true }), photo({ _id: "b", ownerEmail: "other@example.com", hasClip: true, playClip: false })];
+    const { token } = await createFamilyLink(s, "2026");
+    const details = { takenAt: "2026-07-04T18:22:10", caption: "Lake", place: "Portland, Oregon" };
+    expect(JSON.parse(JSON.stringify(await getFamilyShow(s, token!)))).toStrictEqual({
+      year: 2026,
+      slides: [
+        { id: "a", ...details, urls: { medium: "get:2026/a/medium", clip: "get:2026/a/clip" } },
+        { id: "b", ...details, urls: { medium: "get:2026/b/medium" } },
+      ],
+    });
+  });
+
+  it("opens the link's own year", async () => {
+    links.set(2027, null);
+    photos = [photo(), photo({ _id: "new", year: 2027 })];
+    const old = await createFamilyLink(s, "2026");
+    await createFamilyLink(s, "2027");
+    expect(await getFamilyShow(s, old.token!)).toMatchObject({ year: 2026, slides: [{ id: "a" }] });
+  });
+
+  it("finds nothing for a wrong, replaced or turned-off link", async () => {
+    const first = (await createFamilyLink(s, "2026")).token!;
+    const second = (await replaceFamilyLink(s, "2026")).token!;
+    expect(await getFamilyShow(s, first)).toBeNull();
+    expect(await getFamilyShow(s, second)).not.toBeNull();
+    await turnOffFamilyLink(s, "2026");
+    for (const bad of [second, "", "null", "x".repeat(43), `${second}x`, "$ne"]) expect(await getFamilyShow(s, bad)).toBeNull();
   });
 });

@@ -239,6 +239,8 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
       className={`fixed inset-0 overflow-hidden bg-black ${visible ? "" : "cursor-none"}`}
       style={{ "--fade": `${fade}ms` } as CSSProperties}
       onPointerMove={() => setControls(true)}
+      // A tap on a touch screen may not count as a move.
+      onClick={() => setControls(true)}
       onFocus={() => setControls(true)}
       data-testid="player"
       data-index={index}
@@ -293,7 +295,8 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
           <button type="button" className={button} onClick={togglePlay}>{playing && !ended ? "Pause" : "Play"}</button>
           <button type="button" className={button} onClick={next} aria-label="Next photo">→</button>
           <button type="button" className={button} onClick={() => setPanel(!panel)} aria-expanded={panel}>Settings</button>
-          <button type="button" className={button} onClick={toggleFullscreen}>Full screen</button>
+          {/* iPhones can't show a web page full screen. */}
+          {document.fullscreenEnabled && <button type="button" className={button} onClick={toggleFullscreen}>Full screen</button>}
           <button type="button" className={button} onClick={exit}>Exit</button>
         </div>
         {panel && (

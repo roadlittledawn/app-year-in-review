@@ -11,6 +11,9 @@ import { s3Storage } from "./storage";
 const headers = { "Cache-Control": "no-store" };
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers });
 
+/** The real database and storage. */
+export const sources = { repo: mongoPhotoRepo, reviews: mongoReviewRepo, familyLinks: mongoFamilyLinkRepo, storage: s3Storage };
+
 /** Runs an API action as the signed-in contributor, never as anyone named in the request. */
 export async function handle(action: (services: Services, email: string) => Promise<unknown>): Promise<NextResponse> {
   const auth = await getAuthState();
@@ -20,11 +23,8 @@ export async function handle(action: (services: Services, email: string) => Prom
   try {
     const services: Services = {
       year: reviewYear(),
-      repo: mongoPhotoRepo,
-      reviews: mongoReviewRepo,
-      familyLinks: mongoFamilyLinkRepo,
+      ...sources,
       contributors: authSettings().contributors,
-      storage: s3Storage,
       findPlace,
     };
     return NextResponse.json(await action(services, auth.identity.email), { headers });

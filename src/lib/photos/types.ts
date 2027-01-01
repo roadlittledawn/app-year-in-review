@@ -66,6 +66,20 @@ export interface ShowResponse {
   slides: ShowSlide[];
 }
 
+/** What a guest with the family link gets: no large copy, and nothing about who took it. */
+export interface FamilySlide {
+  id: string;
+  takenAt: string | null;
+  caption: string | null;
+  place: string | null;
+  urls: { medium: string; clip?: string };
+}
+
+export interface FamilyShow {
+  year: number;
+  slides: FamilySlide[];
+}
+
 export type PresignResponse = { duplicate: true } | { duplicate: false; id: string; urls: Record<PhotoSize, string> };
 
 /** `no-photo`: none of this person's photos match, so there's nothing to attach the clip to. */

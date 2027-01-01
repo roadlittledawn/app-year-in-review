@@ -10,12 +10,15 @@ function requestOrigin(request: NextRequest): string {
   return `${proto}://${host}`;
 }
 
-/** Gate for every page and API route: contributors only. */
+/** Gate for every page and API route: contributors only, apart from the two exceptions below. */
 export default async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   // Backup slideshow: plays files from this computer and shows nothing from the server.
   if (pathname === "/show/local") return NextResponse.next();
+
+  // The family link. The page checks the secret in the address itself.
+  if (["GET", "HEAD"].includes(request.method) && /^\/family\/[^/]+$/.test(pathname)) return NextResponse.next();
 
   const isApi = pathname.startsWith("/api/");
   if (

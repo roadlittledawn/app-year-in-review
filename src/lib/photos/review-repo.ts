@@ -60,4 +60,7 @@ export const mongoFamilyLinkRepo: FamilyLinkRepo = {
   async set(year, familyToken) {
     return (await (await reviews()).updateOne({ _id: year, ...revealed }, { $set: { familyToken } })).matchedCount === 1;
   },
+  async findYear(familyToken) {
+    return (await (await reviews()).findOne({ familyToken, ...revealed }))?._id ?? null;
+  },
 };

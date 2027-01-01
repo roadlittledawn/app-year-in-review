@@ -26,8 +26,11 @@ describe.runIf(live)("mongoFamilyLinkRepo", () => {
     expect(await listed()).toEqual({ year: YEAR, token: one });
 
     expect(await links.set(YEAR, "three")).toBe(true);
+    expect(await links.findYear("three")).toBe(YEAR);
+    expect(await links.findYear(one!)).toBeNull();
     expect(await links.create(YEAR, "four")).toBe("three");
     expect(await links.set(YEAR, null)).toBe(true);
+    expect(await links.findYear("three")).toBeNull();
     expect(await listed()).toEqual({ year: YEAR, token: null });
     expect(await links.create(YEAR, "five")).toBe("five");
   }, 30_000);
