@@ -25,7 +25,7 @@ describe("the gate, signed out", () => {
     for (const path of ["/", "/show", "/family", "/family/", "/family/abc/more", "/familyx/abc", "/x/family/abc", "/family/../show", "/api/family/abc"]) {
       expect(await passes(path), path).toBe(false);
     }
-    for (const path of ["/api/show", "/api/review", "/api/family-links", "/api/family-links/2026"]) {
+    for (const path of ["/api/show", "/api/review", "/api/family-links", "/api/family-links/2026", "/api/years"]) {
       expect((await visit(path)).status, path).toBe(401);
     }
   });

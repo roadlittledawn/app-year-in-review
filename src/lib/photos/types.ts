@@ -94,3 +94,15 @@ export interface FamilyLink {
 export interface FamilyLinksResponse {
   links: FamilyLink[];
 }
+
+export interface YearSummary {
+  year: number;
+  revealed: boolean;
+}
+
+export interface YearsResponse {
+  /** Every started year, newest first. */
+  years: YearSummary[];
+  /** The year that can be started now, if there is one. */
+  canStart: number | null;
+}

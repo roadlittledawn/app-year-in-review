@@ -4,7 +4,7 @@ import { getAuthState } from "@/lib/auth/current-user";
 import { reviewYear } from "@/lib/env";
 import { findPlace } from "./place";
 import { mongoPhotoRepo } from "./repo";
-import { mongoFamilyLinkRepo, mongoReviewRepo } from "./review-repo";
+import { mongoFamilyLinkRepo, mongoReviewRepo, mongoYearRepo } from "./review-repo";
 import { BadRequest, NotFound, NotRevealed, type Services } from "./service";
 import { s3Storage } from "./storage";
 
@@ -12,7 +12,13 @@ const headers = { "Cache-Control": "no-store" };
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers });
 
 /** The real database and storage. */
-export const sources = { repo: mongoPhotoRepo, reviews: mongoReviewRepo, familyLinks: mongoFamilyLinkRepo, storage: s3Storage };
+export const sources = {
+  repo: mongoPhotoRepo,
+  reviews: mongoReviewRepo,
+  familyLinks: mongoFamilyLinkRepo,
+  years: mongoYearRepo,
+  storage: s3Storage,
+};
 
 /** Runs an API action as the signed-in contributor, never as anyone named in the request. */
 export async function handle(action: (services: Services, email: string) => Promise<unknown>): Promise<NextResponse> {

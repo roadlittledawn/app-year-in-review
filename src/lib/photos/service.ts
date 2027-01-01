@@ -12,6 +12,7 @@ import type {
   ShowResponse,
 } from "./types";
 import { SIZES } from "./types";
+import type { YearRepo } from "./years";
 
 export interface ReviewState {
   ready: string[];
@@ -53,6 +54,7 @@ export interface Services {
   repo: PhotoRepo;
   reviews: ReviewRepo;
   familyLinks: FamilyLinkRepo;
+  years: YearRepo;
   /** The two people. Both must be ready before the show can start. */
   contributors: string[];
   storage: PhotoStorage;

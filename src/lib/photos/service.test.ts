@@ -34,6 +34,7 @@ beforeEach(() => {
         return true;
       },
     },
+    years: { list: async () => [], start: async () => {} },
     familyLinks: { list: async () => [], create: async () => null, set: async () => false, findYear: async () => null },
     repo: {
       listAll: async (year) => saved.filter((p) => p.year === year),

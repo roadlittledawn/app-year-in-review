@@ -2,6 +2,7 @@ import { MongoServerError } from "mongodb";
 import type { FamilyLinkRepo } from "./family";
 import { database } from "./repo";
 import type { ReviewRepo } from "./service";
+import type { YearRepo } from "./years";
 
 interface ReviewRecord {
   _id: number; // The year.
@@ -13,19 +14,33 @@ interface ReviewRecord {
 
 const reviews = async () => (await database()).collection<ReviewRecord>("reviews");
 
+/** Creates a year's record. One that already exists is left as it is. */
+async function createReview(year: number): Promise<void> {
+  try {
+    await (await reviews()).updateOne({ _id: year }, { $setOnInsert: { ready: [], revealedAt: null } }, { upsert: true });
+  } catch (error) {
+    // Both people did this at the same moment. The record exists, which is all this needs.
+    if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
+  }
+}
+
+/** A year has been started once it has a review record. */
+export const mongoYearRepo: YearRepo = {
+  async list() {
+    const found = await (await reviews()).find().sort({ _id: -1 }).toArray();
+    return found.map(({ _id: year, revealedAt }) => ({ year, revealed: revealedAt !== null }));
+  },
+  start: createReview,
+};
+
 export const mongoReviewRepo: ReviewRepo = {
   async get(year) {
     const review = await (await reviews()).findOne({ _id: year });
     return { ready: review?.ready ?? [], revealedAt: review?.revealedAt ?? null };
   },
   async setReady(year, email, ready) {
+    await createReview(year);
     const collection = await reviews();
-    try {
-      await collection.updateOne({ _id: year }, { $setOnInsert: { ready: [], revealedAt: null } }, { upsert: true });
-    } catch (error) {
-      // Both people pressed it first at the same moment. The record exists, which is all this needs.
-      if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
-    }
     const change = ready ? { $addToSet: { ready: email } } : { $pull: { ready: email } };
     return (await collection.updateOne({ _id: year, revealedAt: null }, change)).matchedCount === 1;
   },
