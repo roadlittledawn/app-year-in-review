@@ -39,10 +39,8 @@ export const mongoReviewRepo: ReviewRepo = {
     return { ready: review?.ready ?? [], revealedAt: review?.revealedAt ?? null };
   },
   async setReady(year, email, ready) {
-    await createReview(year);
-    const collection = await reviews();
     const change = ready ? { $addToSet: { ready: email } } : { $pull: { ready: email } };
-    return (await collection.updateOne({ _id: year, revealedAt: null }, change)).matchedCount === 1;
+    return (await (await reviews()).updateOne({ _id: year, revealedAt: null }, change)).matchedCount === 1;
   },
   async reveal(year, everyone) {
     const collection = await reviews();

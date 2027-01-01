@@ -8,6 +8,7 @@ import type { ReviewStatus } from "@/lib/photos/types";
 
 interface Props {
   authBaseUrl: string;
+  year: number;
   status: ReviewStatus;
   myCount: number;
   uploading: boolean;
@@ -18,7 +19,7 @@ const POLL_MS = 10_000;
 const primary = "min-h-12 rounded-xl bg-gold px-6 text-lg font-medium text-night disabled:opacity-40";
 const secondary = "min-h-12 rounded-xl border border-white/30 px-6 hover:border-gold disabled:opacity-40";
 
-export function Reveal({ authBaseUrl, status, myCount, uploading, onStatus }: Props) {
+export function Reveal({ authBaseUrl, year, status, myCount, uploading, onStatus }: Props) {
   const router = useRouter();
   const confirm = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
@@ -31,7 +32,7 @@ export function Reveal({ authBaseUrl, status, myCount, uploading, onStatus }: Pr
     let stopped = false;
     const timer = setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      api<ReviewStatus>(authBaseUrl, "/api/review/status").then(
+      api<ReviewStatus>(authBaseUrl, `/api/years/${year}/review/status`).then(
         (latest) => !stopped && onStatus(latest),
         () => {}, // The next check will catch up.
       );
@@ -40,7 +41,7 @@ export function Reveal({ authBaseUrl, status, myCount, uploading, onStatus }: Pr
       stopped = true;
       clearInterval(timer);
     };
-  }, [authBaseUrl, busy, onStatus, revealed]);
+  }, [authBaseUrl, busy, onStatus, revealed, year]);
 
   const attempt = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -53,12 +54,12 @@ export function Reveal({ authBaseUrl, status, myCount, uploading, onStatus }: Pr
     setBusy(false);
   };
   const setReady = (ready: boolean) =>
-    attempt(async () => onStatus(await api<ReviewStatus>(authBaseUrl, "/api/review/ready", { ready }, "PUT")));
+    attempt(async () => onStatus(await api<ReviewStatus>(authBaseUrl, `/api/years/${year}/review/ready`, { ready }, "PUT")));
   const start = () =>
     attempt(async () => {
       confirm.current?.close();
-      onStatus(await api<ReviewStatus>(authBaseUrl, "/api/review/start", {}));
-      router.push("/show");
+      onStatus(await api<ReviewStatus>(authBaseUrl, `/api/years/${year}/review/start`, {}));
+      router.push(`/${year}/show`);
     });
 
   const others = `${otherCount} ${otherCount === 1 ? "photo" : "photos"}`;
@@ -72,7 +73,7 @@ export function Reveal({ authBaseUrl, status, myCount, uploading, onStatus }: Pr
             : `The other person has added ${others} and is ${otherReady ? "ready" : "still choosing"}. No peeking.`}
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        {revealed && <Link href="/show" className={`${primary} grid place-items-center`}>Watch the show</Link>}
+        {revealed && <Link href={`/${year}/show`} className={`${primary} grid place-items-center`}>Watch the show</Link>}
         {!revealed && meReady && otherReady && (
           <button type="button" className={primary} disabled={busy || uploading} onClick={() => confirm.current?.showModal()}>
             Start the show

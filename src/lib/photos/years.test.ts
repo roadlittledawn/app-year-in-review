@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { BadRequest } from "./service";
+import { BadRequest, NotFound } from "./service";
 import type { YearSummary } from "./types";
-import { listYears, startYear, type YearRepo } from "./years";
+import { listYears, requireYear, startYear, type YearRepo } from "./years";
 
 const NOW = new Date("2027-01-01T20:00:00Z");
 let started: YearSummary[];
@@ -52,5 +52,14 @@ describe("starting a year", () => {
   it("changes year at midnight Pacific time, not UTC", async () => {
     expect((await listYears(s, new Date("2027-01-01T07:59:59Z"))).canStart).toBeNull();
     expect((await listYears(s, new Date("2027-01-01T08:00:00Z"))).canStart).toBe(2027);
+  });
+});
+
+describe("the year in an address", () => {
+  it("must have been started", async () => {
+    expect(await requireYear(s, "2026")).toBe(2026);
+    for (const text of ["2027", "1999", "", "26", "02026", "2026x", " 2026", "2.026e3", "show"]) {
+      await expect(requireYear(s, text), text).rejects.toBeInstanceOf(NotFound);
+    }
   });
 });

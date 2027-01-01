@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { database } from "./repo";
-import { mongoFamilyLinkRepo as links, mongoReviewRepo as reviews } from "./review-repo";
+import { mongoFamilyLinkRepo as links, mongoReviewRepo as reviews, mongoYearRepo as years } from "./review-repo";
 
 const live = !!process.env.MONGODB_URI && process.env.MONGODB_DB === "yearinreview-test";
 const YEAR = 1901; // Not the review tests' year: the files run at the same time.
@@ -13,6 +13,7 @@ describe.runIf(live)("mongoFamilyLinkRepo", () => {
 
   it("has no link before the reveal, and one at a time after it", async () => {
     expect(await links.create(YEAR, "early")).toBeNull();
+    await years.start(YEAR);
     await reviews.setReady(YEAR, "a@x.com", true);
     expect(await links.create(YEAR, "early")).toBeNull();
     expect(await links.set(YEAR, "early")).toBe(false);

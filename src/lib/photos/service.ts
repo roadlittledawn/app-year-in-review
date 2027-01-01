@@ -21,7 +21,7 @@ export interface ReviewState {
 
 export interface ReviewRepo {
   get(year: number): Promise<ReviewState>;
-  /** False once the show has started, when ready can't change any more. */
+  /** False once the show has started, when ready can't change any more. Never starts a year. */
   setReady(year: number, email: string, ready: boolean): Promise<boolean>;
   /** Starts the show if everyone is ready at that moment. False when they aren't. */
   reveal(year: number, everyone: string[]): Promise<boolean>;
@@ -49,8 +49,8 @@ export interface PhotoStorage {
   remove(year: number, id: string): Promise<void>;
 }
 
-export interface Services {
-  year: number;
+/** What everything needs, whichever year it's for. */
+export interface AppServices {
   repo: PhotoRepo;
   reviews: ReviewRepo;
   familyLinks: FamilyLinkRepo;
@@ -60,6 +60,11 @@ export interface Services {
   storage: PhotoStorage;
   /** Town and region, or null when unknown. */
   findPlace(lat: number, lng: number): Promise<string | null>;
+}
+
+/** The same, for one year. Actions only ever touch this year's photos. */
+export interface Services extends AppServices {
+  year: number;
 }
 
 /** A mistake in the request, safe to show. */

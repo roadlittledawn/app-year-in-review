@@ -29,7 +29,7 @@ async function send(url: string, type: string, body: Blob) {
 }
 
 /** Uploads a few photos at a time. One that fails stays in the list and can be retried. */
-export function useUploads(authBaseUrl: string, onSaved: (photo: MyPhoto) => void) {
+export function useUploads(authBaseUrl: string, year: number, onSaved: (photo: MyPhoto) => void) {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [leftOut, setLeftOut] = useState<LeftOut>({ unmatched: [], unsupported: [] });
   const nextKey = useRef(0);
@@ -40,7 +40,7 @@ export function useUploads(authBaseUrl: string, onSaved: (photo: MyPhoto) => voi
 
   const addPhoto = useCallback(
     async (file: File, print: string): Promise<boolean> => {
-      const target = await api<PresignResponse>(authBaseUrl, "/api/photos/presign", { fingerprint: print });
+      const target = await api<PresignResponse>(authBaseUrl, `/api/years/${year}/photos/presign`, { fingerprint: print });
       if (target.duplicate) return false;
       const metadata = await readMetadata(file);
       const turn = resizing.current.then(() => resize(file));
@@ -48,27 +48,27 @@ export function useUploads(authBaseUrl: string, onSaved: (photo: MyPhoto) => voi
       const blobs = await turn;
       await Promise.all(SIZES.map((size) => send(target.urls[size], "image/jpeg", blobs[size])));
       const body = { id: target.id, fingerprint: print, ...metadata };
-      const { photo } = await api<{ photo: MyPhoto | null }>(authBaseUrl, "/api/photos", body);
+      const { photo } = await api<{ photo: MyPhoto | null }>(authBaseUrl, `/api/years/${year}/photos`, body);
       if (photo) onSaved(photo);
       return photo !== null;
     },
-    [authBaseUrl, onSaved],
+    [authBaseUrl, onSaved, year],
   );
 
   /** The photo must be saved first: the clip is attached to it. */
   const addClip = useCallback(
     async (file: File, print: string): Promise<boolean> => {
-      const target = await api<ClipPresignResponse>(authBaseUrl, "/api/photos/clip/presign", { fingerprint: print });
+      const target = await api<ClipPresignResponse>(authBaseUrl, `/api/years/${year}/photos/clip/presign`, { fingerprint: print });
       if (target.status !== "upload") {
         if (target.status === "attached") return false;
         throw new Error("Its photo is no longer here.");
       }
       await send(target.url, "video/mp4", file);
-      const { photo } = await api<{ photo: MyPhoto }>(authBaseUrl, "/api/photos/clip", { fingerprint: print });
+      const { photo } = await api<{ photo: MyPhoto }>(authBaseUrl, `/api/years/${year}/photos/clip`, { fingerprint: print });
       onSaved(photo);
       return true;
     },
-    [authBaseUrl, onSaved],
+    [authBaseUrl, onSaved, year],
   );
 
   const run = useCallback(() => {

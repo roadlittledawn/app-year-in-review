@@ -20,7 +20,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Change: add repo and service functions to list started years and start the current one. Add `GET` and `POST /api/years`.
   - Verify: service tests: only the current year can be started, not one that's older, later or already started, including around midnight on Dec 31 Pacific time. Database tests: two starts at once give one record, and starting never changes an existing record. Manual: none
 
-- [ ] **2. feat(years): give each year its own pages and API**
+- [x] **2. feat(years): give each year its own pages and API**
   - Covers: R1, R2, R5, R6, N1, N4, N5
   - Change: move the photo, review and show routes under `/api/years/:year`. Add `/:year` and `/:year/show`. Make `/` open the newest year, or offer to start one when there are none. Marking ready no longer creates a year. Remove `REVIEW_YEAR` from the code and `.env.example`.
   - Verify: service tests with 2026 revealed and 2027 not: the 2027 show is refused, its review gives only the count and ready state, and a photo can't be edited or deleted through another year. Route tests: bad and unstarted years get 404. Gate tests cover the new addresses. Manual: open 2026, watch its show, and open `/1999` and see "not found"

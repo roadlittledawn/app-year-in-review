@@ -1,17 +1,22 @@
-import { MyPhotos } from "@/components/photos/my-photos";
+import { redirect } from "next/navigation";
+import { StartYear } from "@/components/photos/start-year";
 import { authSettings } from "@/lib/auth/clang-auth";
 import { getAuthState } from "@/lib/auth/current-user";
-import { reviewYear } from "@/lib/env";
+import { sources } from "@/lib/photos/handler";
+import { listYears } from "@/lib/photos/years";
 
+/** Opens the newest year. */
 export default async function Home() {
   const auth = await getAuthState();
   if (auth.status !== "ok") return null; // The proxy has already turned these visitors away.
 
+  const { years, canStart } = await listYears(sources);
+  if (years.length > 0) redirect(`/${years[0].year}`);
   return (
-    <main className="mx-auto max-w-6xl px-5 py-10 sm:py-14">
-      <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">{reviewYear()} in Review</h1>
-      <p className="mt-2 mb-8 text-muted">Hi {auth.identity.name}. Your photos stay hidden from the other person until the show starts.</p>
-      <MyPhotos authBaseUrl={authSettings().authBaseUrl} />
+    <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-start justify-center gap-6 px-6 py-12">
+      <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Year in Review</h1>
+      <p className="text-lg text-muted">Hi {auth.identity.name}. Start a year to begin adding photos.</p>
+      {canStart !== null && <StartYear authBaseUrl={authSettings().authBaseUrl} year={canStart} />}
     </main>
   );
 }

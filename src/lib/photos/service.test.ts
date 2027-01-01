@@ -287,6 +287,34 @@ describe("the reveal", () => {
   });
 });
 
+describe("another year", () => {
+  let next: Services;
+
+  beforeEach(async () => {
+    await savePhoto(s, ME, photo({ caption: "mine" }));
+    await savePhoto(s, OTHER, photo({ caption: "theirs" }));
+    s.reviews.get = async (year) => ({ ready: [], revealedAt: year === 2026 ? new Date() : null });
+    next = { ...s, year: 2027 };
+    await savePhoto(next, OTHER, photo({ caption: "secret", place: "Hidden Town" }));
+  });
+
+  it("stays hidden when an earlier year has been revealed", async () => {
+    await expect(getShow(next)).rejects.toBeInstanceOf(NotRevealed);
+    expect(await getReview(next, ME)).toEqual({ year: 2027, photos: [], otherCount: 1, meReady: false, otherReady: false, revealed: false });
+    for (const sent of [await getShow(s), await getReview(s, ME)]) {
+      for (const secret of ["secret", "Hidden Town", saved[2]._id]) expect(JSON.stringify(sent)).not.toContain(secret);
+    }
+    expect((await getShow(s)).slides.map((slide) => slide.caption)).toEqual(["mine", "theirs"]);
+  });
+
+  it("can't be used to change this year's photos", async () => {
+    await expect(editPhoto(next, ME, saved[0]._id, { caption: "moved" })).rejects.toBeInstanceOf(NotFound);
+    await expect(deletePhoto(next, ME, saved[0]._id)).rejects.toBeInstanceOf(NotFound);
+    expect(saved[0].caption).toBe("mine");
+    expect(removedFiles).toEqual([]);
+  });
+});
+
 describe("placeName", () => {
   it("names the town and region, never the street", () => {
     const us = { Locality: "Portland", Region: { Name: "Oregon" }, Country: { Code2: "US", Name: "United States" }, Street: "Main St" };
