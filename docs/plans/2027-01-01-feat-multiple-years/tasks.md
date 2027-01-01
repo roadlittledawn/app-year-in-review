@@ -35,7 +35,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Change: refuse new photos and clips for a revealed year unless the request is confirmed. Add the dialog to the uploader.
   - Verify: service tests: photos and clips are refused without confirmation and accepted with it, a reveal partway through an upload blocks the rest, and edits and deletes still work. Manual: add a photo to the revealed test year, cancel once, then confirm and see it in the show
 
-- [ ] **5. feat(photos): warn about photos from another year**
+- [x] **5. feat(photos): warn about photos from another year**
   - Covers: R9, R10
   - Change: read the dates of the chosen photos before uploading. Extend the dialog from task 4 with the count and the three choices. A photo that's left out takes its clip with it.
   - Verify: unit tests for sorting photos into this year, another year and undated, including Dec 31 and Jan 1. Manual: choose a mix for 2027 and try each choice, then the same for the revealed year and see one dialog

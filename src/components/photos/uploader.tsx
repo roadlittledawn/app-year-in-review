@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { checkYears, type YearCheck } from "@/lib/photos/other-years";
 import { isPhoneOrTablet } from "@/lib/photos/pairs";
+import { readMetadata } from "@/lib/show/metadata";
 import { AddDialog } from "./add-dialog";
 import type { LeftOut, Upload } from "./use-uploads";
 
@@ -42,11 +44,20 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
   // Starts as photos only, so a phone never offers video, even for a moment.
   const takesClips = useSyncExternalStore(never, () => !isPhoneOrTablet(navigator), () => false);
   const { unmatched, unsupported } = leftOut;
-  /** What to do once the person confirms. */
-  const [pending, setPending] = useState<(() => void) | null>(null);
-  const confirmFirst = (action: (addToStartedShow: boolean) => void) => {
-    if (started) setPending(() => () => action(true));
-    else action(false);
+  const [checking, setChecking] = useState(false);
+  /** Waiting for an answer: a new choice of files, or another try at the ones that failed. */
+  const [asking, setAsking] = useState<YearCheck<File> | "retry" | null>(null);
+
+  const choose = async (files: File[]) => {
+    setChecking(true);
+    const check = await checkYears(files, year, async (photo) => (await readMetadata(photo)).takenAt);
+    setChecking(false);
+    if (check.photoCount > 0 && (started || check.otherCount > 0)) setAsking(check);
+    else onAdd(files, false);
+  };
+  const retry = () => {
+    if (started) setAsking("retry");
+    else onRetry(false);
   };
 
   return (
@@ -58,17 +69,18 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
         // Asking for JPEG makes an iPhone convert its HEIC photos before handing them over.
         accept={takesClips ? `${PHOTOS},video/mp4,video/quicktime` : PHOTOS}
         multiple
+        disabled={checking}
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = ""; // So the same photos can be chosen again.
-          if (files.length) confirmFirst((confirmed) => onAdd(files, confirmed));
+          if (files.length) void choose(files);
         }}
       />
       <label
         htmlFor="add-photos"
         className="grid min-h-28 cursor-pointer place-items-center rounded-xl border border-dashed border-white/30 bg-panel px-4 text-center text-lg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-gold hover:border-gold"
       >
-        Add photos
+        {checking ? "Checking dates…" : "Add photos"}
       </label>
 
       {uploads.length > 0 && (
@@ -107,7 +119,7 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
         <div role="alert" className="rounded-xl border border-red-400/50 p-4 text-sm">
           <div className="flex items-center justify-between gap-4">
             <p>{count(failed.length, "upload")} didn&apos;t finish.</p>
-            <button type="button" onClick={() => confirmFirst(onRetry)} className="min-h-11 rounded-lg border border-white/30 px-4 hover:border-gold">
+            <button type="button" onClick={retry} className="min-h-11 rounded-lg border border-white/30 px-4 hover:border-gold">
               Try again
             </button>
           </div>
@@ -120,7 +132,16 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
           </ul>
         </div>
       )}
-      {pending && <AddDialog year={year} onAdd={pending} onClose={() => setPending(null)} />}
+      {asking && (
+        <AddDialog
+          year={year}
+          started={started}
+          others={asking !== "retry" && asking.otherCount > 0 ? asking : null}
+          onAdd={() => (asking === "retry" ? onRetry(started) : onAdd(asking.files, started))}
+          onLeaveOut={() => asking !== "retry" && onAdd(asking.withoutOthers, started)}
+          onClose={() => setAsking(null)}
+        />
+      )}
     </section>
   );
 }
