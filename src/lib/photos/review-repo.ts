@@ -1,4 +1,5 @@
 import { MongoServerError } from "mongodb";
+import type { FamilyLinkRepo } from "./family";
 import { database } from "./repo";
 import type { ReviewRepo } from "./service";
 
@@ -6,6 +7,8 @@ interface ReviewRecord {
   _id: number; // The year.
   ready: string[];
   revealedAt: Date | null;
+  /** Missing until a family link is first created. Null once it's turned off. */
+  familyToken?: string | null;
 }
 
 const reviews = async () => (await database()).collection<ReviewRecord>("reviews");
@@ -35,5 +38,29 @@ export const mongoReviewRepo: ReviewRepo = {
     );
     if (started.matchedCount === 1) return true;
     return (await collection.countDocuments({ _id: year, revealedAt: { $ne: null } })) === 1;
+  },
+};
+
+const revealed = { revealedAt: { $ne: null } };
+
+export const mongoFamilyLinkRepo: FamilyLinkRepo = {
+  async list() {
+    const found = await (await reviews()).find(revealed).sort({ _id: -1 }).toArray();
+    return found.map(({ _id: year, familyToken }) => ({ year, token: familyToken ?? null }));
+  },
+  async create(year, token) {
+    // Checked and set in one step, so two people creating at once get the same link.
+    const review = await (await reviews()).findOneAndUpdate(
+      { _id: year, ...revealed },
+      [{ $set: { familyToken: { $ifNull: ["$familyToken", { $literal: token }] } } }],
+      { returnDocument: "after" },
+    );
+    return review?.familyToken ?? null;
+  },
+  async set(year, familyToken) {
+    return (await (await reviews()).updateOne({ _id: year, ...revealed }, { $set: { familyToken } })).matchedCount === 1;
+  },
+  async findYear(familyToken) {
+    return (await (await reviews()).findOne({ familyToken, ...revealed }))?._id ?? null;
   },
 };

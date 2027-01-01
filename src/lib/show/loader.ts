@@ -7,6 +7,8 @@ export interface LoaderOptions<T> {
   release: (image: T) => void;
   /** Photos downloaded at the same time. */
   concurrency?: number;
+  /** Photos downloaded ahead of the current one. Farther ones are let go. Leave out to download and keep them all. */
+  downloadAhead?: number;
   /** Photos decoded ahead of the current one. Each 4K photo takes 30 MB or more. */
   decodeAhead?: number;
   /** How long to wait for a large copy before trying the medium one. */
@@ -20,6 +22,9 @@ export interface LoaderStats {
   late: number;
   failed: number;
 }
+
+/** With a download limit, how many already seen stay for going back. The browser's cache covers the rest. */
+const KEEP_BEHIND = 3;
 
 const wait = (ms: number) => new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), ms));
 
@@ -41,7 +46,7 @@ export class SlideLoader<T> {
 
   constructor(ids: string[], options: LoaderOptions<T>) {
     this.ids = ids;
-    this.o = { concurrency: 4, decodeAhead: 2, lateMs: 1500, giveUpMs: 8000, ...options };
+    this.o = { concurrency: 4, downloadAhead: Infinity, decodeAhead: 2, lateMs: 1500, giveUpMs: 8000, ...options };
   }
 
   start() {
@@ -55,7 +60,11 @@ export class SlideLoader<T> {
 
   /** Changes the playing order without downloading anything again. */
   setOrder(ids: string[]) {
+    const current = this.ids[this.position];
     this.ids = ids;
+    this.position = Math.max(0, ids.indexOf(current));
+    // With a limit, the photos that come next now may not be here yet.
+    if (this.limited) this.pump();
   }
 
   /** Marks the current photo: nearby ones are decoded, distant ones are let go. */
@@ -63,6 +72,10 @@ export class SlideLoader<T> {
     const index = this.ids.indexOf(id);
     if (index < 0) return;
     this.position = index;
+    if (this.limited) {
+      const near = new Set(this.ids.slice(Math.max(0, index - KEEP_BEHIND), index + 1 + this.o.downloadAhead));
+      for (const key of this.downloads.keys()) if (!near.has(key)) this.downloads.delete(key);
+    }
     const keep = new Set(this.ids.slice(Math.max(0, index - 1), index + 1 + this.o.decodeAhead));
     for (const [key, image] of this.decoded) {
       if (keep.has(key)) continue;
@@ -107,11 +120,16 @@ export class SlideLoader<T> {
     this.downloads.clear();
   }
 
+  private get limited() {
+    return this.o.downloadAhead !== Infinity;
+  }
+
   private pump() {
     while (this.active < this.o.concurrency && !this.abort.signal.aborted) {
-      const next = [...this.ids.slice(this.position), ...this.ids.slice(0, this.position)].find(
-        (id) => !this.downloads.has(id),
-      );
+      const wanted = this.limited
+        ? this.ids.slice(this.position, this.position + 1 + this.o.downloadAhead)
+        : [...this.ids.slice(this.position), ...this.ids.slice(0, this.position)];
+      const next = wanted.find((id) => !this.downloads.has(id));
       if (!next) return;
       void this.download(next);
     }
