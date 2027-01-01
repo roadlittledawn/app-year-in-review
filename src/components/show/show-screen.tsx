@@ -17,10 +17,11 @@ interface Props {
   message: string;
   error?: boolean;
   footer?: ReactNode;
+  downloadAhead?: number;
 }
 
 /** The start screen, then the show. */
-export function ShowScreen({ title, slides, message, error = false, footer }: Props) {
+export function ShowScreen({ title, slides, message, error = false, footer, downloadAhead }: Props) {
   const [settings, setSettings] = useSettings();
   const [playing, setPlaying] = useState(false);
 
@@ -49,7 +50,7 @@ export function ShowScreen({ title, slides, message, error = false, footer }: Pr
 
   if (slides && playing) {
     return (
-      <Player slides={slides} fetchBlob={fetchBlob} fetchClip={fetchClip} settings={settings} onSettings={setSettings} onExit={() => setPlaying(false)} />
+      <Player slides={slides} fetchBlob={fetchBlob} fetchClip={fetchClip} settings={settings} onSettings={setSettings} onExit={() => setPlaying(false)} downloadAhead={downloadAhead} />
     );
   }
 

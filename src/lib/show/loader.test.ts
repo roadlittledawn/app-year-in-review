@@ -98,4 +98,46 @@ describe("SlideLoader", () => {
     await settle();
     expect(fetchBlob).toHaveBeenCalledTimes(4);
   });
+
+  describe("with a download limit", () => {
+    const fetched = (mock: ReturnType<typeof setup>["fetchBlob"]) => mock.mock.calls.map((c) => c[0]);
+
+    it("downloads only that far ahead, and moves along with the show", async () => {
+      const { loader, fetchBlob } = setup({ downloadAhead: 3 });
+      loader.start();
+      await settle();
+      expect(fetched(fetchBlob)).toEqual(ids.slice(0, 4));
+      loader.focus("p2");
+      await settle();
+      expect(fetched(fetchBlob)).toEqual(ids.slice(0, 6));
+      loader.focus("p11");
+      await settle();
+      expect(fetched(fetchBlob)).toEqual([...ids.slice(0, 6), "p11"]);
+    });
+
+    it("lets go of photos far behind, and gets one again when going back", async () => {
+      const { loader, fetchBlob } = setup({ downloadAhead: 3 });
+      loader.focus("p0");
+      await settle();
+      loader.focus("p4");
+      await settle();
+      fetchBlob.mockClear();
+      loader.focus("p1"); // Still kept.
+      await settle();
+      expect(fetched(fetchBlob)).toEqual([]);
+      loader.focus("p0");
+      expect(await loader.ready("p0")).toBe("p0:large");
+      expect(fetched(fetchBlob)).toEqual(["p0"]);
+    });
+
+    it("gets what comes next after the order changes", async () => {
+      const { loader, fetchBlob } = setup({ downloadAhead: 2 });
+      loader.focus("p5");
+      await settle();
+      fetchBlob.mockClear();
+      loader.setOrder([...ids].reverse());
+      await settle();
+      expect(fetched(fetchBlob)).toEqual(["p4", "p3"]);
+    });
+  });
 });

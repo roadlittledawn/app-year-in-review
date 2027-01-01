@@ -23,6 +23,8 @@ interface Props {
   settings: ShowSettings;
   onSettings: (change: Partial<ShowSettings>) => void;
   onExit: () => void;
+  /** Photos to download ahead. Leave out to download the whole show. */
+  downloadAhead?: number;
   /** Tests only: a faster pace than the settings allow. */
   slideMs?: number;
 }
@@ -43,7 +45,7 @@ async function decode(blob: Blob): Promise<HTMLImageElement> {
   }
 }
 
-export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onExit, slideMs }: Props) {
+export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onExit, downloadAhead, slideMs }: Props) {
   const ordered = useMemo(() => sortSlides(slides, settings.order), [slides, settings.order]);
   const root = useRef<HTMLDivElement>(null);
   const loader = useRef<SlideLoader<HTMLImageElement> | null>(null);
@@ -103,7 +105,7 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
   useEffect(() => {
     const created = new SlideLoader<HTMLImageElement>(
       orderedRef.current.map((slide) => slide.id),
-      { fetchBlob, decode, release: () => {} },
+      { fetchBlob, decode, release: () => {}, ...(downloadAhead !== undefined && { downloadAhead }) },
     );
     loader.current = created;
     const createdClips = new ClipCache<Clip>({ fetchClip, open: createClip, release: (clip) => clip.release() });
@@ -116,7 +118,7 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
       created.dispose();
       createdClips.dispose();
     };
-  }, [fetchBlob, fetchClip, slides]);
+  }, [downloadAhead, fetchBlob, fetchClip, slides]);
 
   useEffect(() => {
     live.current = settings.live;
