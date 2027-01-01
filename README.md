@@ -28,15 +28,19 @@ Each year has one link, which works until someone replaces it or turns it off. T
 
 ### Photos and Live Photos from a Mac
 
-The app takes JPEG or PNG photos and MP4 clips. Apple Photos exports originals as HEIC and MOV, so convert the exported folder first:
+1. In Apple Photos, select the photos and choose **File > Export > Export Unmodified Original**. Crops and edits made in Apple Photos aren't included.
+2. Open the app in **Safari**, press **Add photos**, and choose everything in the exported folder.
+3. Keep the page open and in view until it finishes. Safari converts Live Photo clips much more slowly when the page is hidden.
 
-```sh
-scripts/convert-export.sh "$HOME/Desktop/My export"   # needs ffmpeg for the clips
-```
+Live Photo clips are matched to photos by name and converted in the browser, which also removes their location data. Other browsers can't open HEIC photos, so they leave them out and say so.
 
-Then press **Add photos** and choose everything in the new "(converted)" folder. A clip is matched to the photo with the same name. Choosing the folder again adds only what's missing. To show a Live Photo as a still, open it and switch off **Play Live Photo in the show**.
+Choosing the folder again adds only what's missing. If a photo has the same date and time as one you've already added, perhaps from your phone, the app offers to skip it. Skipping it skips its clip too: to get the clip, delete the copy that's in the app, then add the exported one.
+
+To show a Live Photo as a still, open it and switch off **Play Live Photo in the show**. Clips play without sound.
 
 Phones offer photos only, and an iPhone sends just the still of a Live Photo.
+
+If Safari isn't an option, `scripts/convert-export.sh "$HOME/Desktop/My export"` makes a folder of JPEG photos and MP4 clips that any browser can add. It needs ffmpeg for the clips.
 
 ## Development
 
