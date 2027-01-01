@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { placeName } from "./place";
-import { BadRequest, deletePhoto, editPhoto, getReview, getShow, NotFound, NotRevealed, presign, presignClip, saveClip, savePhoto, setReady, ShowStarted, startShow, type ReviewState, type Services } from "./service";
+import { BadRequest, deletePhoto, editPhoto, getPreview, getReview, getShow, NotFound, NotRevealed, presign, presignClip, saveClip, savePhoto, setReady, ShowStarted, startShow, type ReviewState, type Services } from "./service";
 import type { PhotoRecord } from "./types";
 
 const ME = "me@example.com";
@@ -284,6 +284,37 @@ describe("the reveal", () => {
     state.ready = [ME];
     await expect(startShow(s, ME)).rejects.toThrow("two people");
     expect(await getReview(s, ME)).toMatchObject({ otherReady: false });
+  });
+});
+
+describe("the preview", () => {
+  it("has only my photos, as the show will play them, and changes nothing", async () => {
+    await savePhoto(s, ME, photo({ fingerprint: "a", caption: "mine" }));
+    await savePhoto(s, ME, photo({ fingerprint: "b", caption: "still" }));
+    await savePhoto(s, OTHER, photo({ caption: "secret", place: "Hidden Town" }));
+    for (const fingerprint of ["a", "b"]) await saveClip(s, ME, { fingerprint });
+    await editPhoto(s, ME, saved[1]._id, { playClip: false, place: "Yosemite" });
+    state = { ready: [OTHER], revealedAt: null };
+    const before = structuredClone({ saved, state });
+
+    const preview = await getPreview(s, ME);
+    expect(Object.keys(preview).sort()).toEqual(["slides", "year"]);
+    expect(preview.slides.map(({ caption, place, urls }) => [caption, place, !!urls.clip])).toEqual([
+      ["mine", "Portland, Oregon", true],
+      ["still", "Yosemite", false],
+    ]);
+    for (const secret of ["secret", "Hidden Town", saved[2]._id, "@"]) expect(JSON.stringify(preview)).not.toContain(secret);
+    expect({ saved, state }).toEqual(before);
+    await expect(getShow(s)).rejects.toBeInstanceOf(NotRevealed);
+
+    // The same slides, once it's for real.
+    state = { ready: [ME, OTHER], revealedAt: new Date() };
+    expect((await getShow(s)).slides.slice(0, 2)).toEqual(preview.slides);
+  });
+
+  it("is empty, and no hint, when only the other person has photos", async () => {
+    await savePhoto(s, OTHER, photo());
+    expect(await getPreview(s, ME)).toEqual({ year: 2026, slides: [] });
   });
 });
 

@@ -8,7 +8,9 @@ A private app for two people to collect their favorite photos of the year in sec
 2. Both press **I'm ready**, then either presses **Start the show**. That reveals everything and can't be undone.
 3. On a Mac, open the show full screen and send it to the TV with AirPlay.
 
-`/show/local` plays photos straight from the computer, without uploading or revealing anything.
+Before the show starts, **Preview my photos** plays the real slideshow with only your own photos. It doesn't reveal anything or mark you ready.
+
+`/show/local` is a backup that plays photos straight from the computer. It doesn't need sign-in, and nothing is uploaded or revealed.
 
 ### Years
 

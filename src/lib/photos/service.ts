@@ -10,6 +10,7 @@ import type {
   ReviewResponse,
   ReviewStatus,
   ShowResponse,
+  ShowSlide,
 } from "./types";
 import { SIZES } from "./types";
 import type { YearRepo } from "./years";
@@ -165,21 +166,27 @@ export async function startShow(s: Services, email: string): Promise<ReviewStatu
   return getStatus(s, email);
 }
 
+/** A photo as the show plays it. Each field is named, so anything added to a photo later stays private. */
+async function toSlide(s: Services, { _id: id, year, takenAt, caption, place, hasClip, playClip }: PhotoRecord): Promise<ShowSlide> {
+  const [medium, large, clip] = await Promise.all([
+    s.storage.viewUrl(year, id, "medium"),
+    s.storage.viewUrl(year, id, "large"),
+    hasClip && playClip !== false ? s.storage.viewUrl(year, id, "clip") : undefined,
+  ]);
+  return { id, takenAt, caption, place, urls: { medium, large, clip } };
+}
+
 /** Everyone's photos. This is the only place they're combined, and only after the reveal. */
 export async function getShow(s: Services): Promise<ShowResponse> {
   if ((await s.reviews.get(s.year)).revealedAt === null) throw new NotRevealed("The show hasn't started yet");
   const photos = await s.repo.listAll(s.year);
-  const slides = await Promise.all(
-    photos.map(async ({ _id: id, takenAt, caption, place, hasClip, playClip }) => {
-      const [medium, large, clip] = await Promise.all([
-        s.storage.viewUrl(s.year, id, "medium"),
-        s.storage.viewUrl(s.year, id, "large"),
-        hasClip && playClip !== false ? s.storage.viewUrl(s.year, id, "clip") : undefined,
-      ]);
-      return { id, takenAt, caption, place, urls: { medium, large, clip } };
-    }),
-  );
-  return { year: s.year, slides };
+  return { year: s.year, slides: await Promise.all(photos.map((photo) => toSlide(s, photo))) };
+}
+
+/** The show with only this person's photos, at any time. Says nothing about the other person. */
+export async function getPreview(s: Services, email: string): Promise<ShowResponse> {
+  const photos = await s.repo.listByOwner(s.year, email);
+  return { year: s.year, slides: await Promise.all(photos.map((photo) => toSlide(s, photo))) };
 }
 
 /** Upload addresses for one new photo. */
