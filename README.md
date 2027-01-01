@@ -45,6 +45,7 @@ Needs Node 24. Copy `.env.example` to `.env.local` and fill it in with **test** 
 ```sh
 npm install
 npm run dev     # http://yearinreview.localtest.me:3010, with clang-auth running locally
+npm run dev:https # the same over https, which adding Live Photo clips needs
 npm run typecheck && npm run lint && npm test && npm run build
 ```
 
@@ -54,7 +55,7 @@ Netlify deploy previews can't show photos: they have no AWS keys, and the photo 
 
 `/family/*` is limited to about 60 visits a minute from each address, in `netlify.toml`.
 
-To sign in locally, clang-auth needs this app registered with the slug `yearinreview` and the origin `http://yearinreview.localtest.me:3010`, and a user with access to it who is also in `CONTRIBUTOR_EMAILS`.
+To sign in locally, clang-auth needs this app registered with the slug `yearinreview` and the origins `http://yearinreview.localtest.me:3010` and `https://yearinreview.localtest.me:3010`, and a user with access to it who is also in `CONTRIBUTOR_EMAILS`.
 
 A year exists once it has a record in the `reviews` collection. Every API address that deals with photos or the show names its year, as in `/api/years/2026/show`.
 

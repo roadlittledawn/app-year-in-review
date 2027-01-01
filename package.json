@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev -p 3010",
+    "dev:https": "scripts/dev-https.sh",
     "build": "next build",
     "start": "next start -p 3010",
     "typecheck": "next typegen && tsc --noEmit",

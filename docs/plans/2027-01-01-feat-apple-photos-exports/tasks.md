@@ -14,7 +14,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
 
 ## Tasks
 
-- [ ] **1. chore(dev): add an https option for local development**
+- [x] **1. chore(dev): add an https option for local development**
   - Covers: what R6 and N4 need in order to be tested
   - Change: add `npm run dev:https` and a README note. The certificate stays out of git. Add the https address to the bucket's CORS rules. That bucket also holds the real photos, so the exact change is shown for approval first.
   - Verify: manual: sign in at the https address in Safari and add a JPEG
