@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { placeName } from "./place";
-import { BadRequest, deletePhoto, editPhoto, getReview, getShow, NotFound, NotRevealed, presign, presignClip, saveClip, savePhoto, setReady, startShow, type ReviewState, type Services } from "./service";
+import { BadRequest, deletePhoto, editPhoto, getReview, getShow, NotFound, NotRevealed, presign, presignClip, saveClip, savePhoto, setReady, ShowStarted, startShow, type ReviewState, type Services } from "./service";
 import type { PhotoRecord } from "./types";
 
 const ME = "me@example.com";
@@ -284,6 +284,38 @@ describe("the reveal", () => {
     state.ready = [ME];
     await expect(startShow(s, ME)).rejects.toThrow("two people");
     expect(await getReview(s, ME)).toMatchObject({ otherReady: false });
+  });
+});
+
+describe("adding once the show has started", () => {
+  const confirmed = { addToStartedShow: true };
+
+  it("is refused until it's confirmed, even partway through an upload", async () => {
+    const { id } = (await presign(s, ME, { fingerprint: "a" })) as { id: string };
+    await savePhoto(s, ME, photo({ fingerprint: "b" }));
+    state = { ready: [ME, OTHER], revealedAt: new Date() };
+    for (const unsure of [{}, { addToStartedShow: "true" }, { addToStartedShow: false }]) {
+      await expect(presign(s, ME, { fingerprint: "c", ...unsure })).rejects.toBeInstanceOf(ShowStarted);
+      await expect(savePhoto(s, ME, photo({ id, fingerprint: "a", ...unsure }))).rejects.toBeInstanceOf(ShowStarted);
+      await expect(presignClip(s, ME, { fingerprint: "b", ...unsure })).rejects.toBeInstanceOf(ShowStarted);
+      await expect(saveClip(s, ME, { fingerprint: "b", ...unsure })).rejects.toBeInstanceOf(ShowStarted);
+    }
+    expect(saved).toHaveLength(1);
+    expect(saved[0].hasClip).toBeUndefined();
+
+    expect(await presign(s, ME, { fingerprint: "a", ...confirmed })).toMatchObject({ duplicate: false });
+    expect(await savePhoto(s, ME, photo({ id, fingerprint: "a", ...confirmed }))).toMatchObject({ id });
+    expect(await presignClip(s, ME, { fingerprint: "b", ...confirmed })).toMatchObject({ status: "upload" });
+    expect(await saveClip(s, ME, { fingerprint: "b", ...confirmed })).toMatchObject({ hasClip: true });
+    expect((await getShow(s)).slides).toHaveLength(2);
+  });
+
+  it("isn't needed to edit or delete", async () => {
+    const mine = (await savePhoto(s, ME, photo()))!;
+    state = { ready: [ME, OTHER], revealedAt: new Date() };
+    expect(await editPhoto(s, ME, mine.id, { caption: "Fixed", playClip: false })).toMatchObject({ caption: "Fixed" });
+    await deletePhoto(s, ME, mine.id);
+    expect(saved).toEqual([]);
   });
 });
 

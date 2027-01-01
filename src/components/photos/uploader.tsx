@@ -1,15 +1,19 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { isPhoneOrTablet } from "@/lib/photos/pairs";
+import { AddDialog } from "./add-dialog";
 import type { LeftOut, Upload } from "./use-uploads";
 
 interface Props {
+  year: number;
+  /** The show has started, so adding anything needs confirming. */
+  started: boolean;
   uploads: Upload[];
   leftOut: LeftOut;
   busy: boolean;
-  onAdd: (files: File[]) => void;
-  onRetry: () => void;
+  onAdd: (files: File[], addToStartedShow: boolean) => void;
+  onRetry: (addToStartedShow: boolean) => void;
 }
 
 const PHOTOS = "image/jpeg,image/png";
@@ -32,12 +36,18 @@ function summary(uploads: Upload[]): string {
     .join(" ");
 }
 
-export function Uploader({ uploads, leftOut, busy, onAdd, onRetry }: Props) {
+export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry }: Props) {
   const failed = uploads.filter((upload) => upload.status === "failed");
   const finished = uploads.filter((upload) => upload.status === "done" || upload.status === "failed").length;
   // Starts as photos only, so a phone never offers video, even for a moment.
   const takesClips = useSyncExternalStore(never, () => !isPhoneOrTablet(navigator), () => false);
   const { unmatched, unsupported } = leftOut;
+  /** What to do once the person confirms. */
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  const confirmFirst = (action: (addToStartedShow: boolean) => void) => {
+    if (started) setPending(() => () => action(true));
+    else action(false);
+  };
 
   return (
     <section aria-label="Add photos" className="flex flex-col gap-3">
@@ -51,7 +61,7 @@ export function Uploader({ uploads, leftOut, busy, onAdd, onRetry }: Props) {
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = ""; // So the same photos can be chosen again.
-          if (files.length) onAdd(files);
+          if (files.length) confirmFirst((confirmed) => onAdd(files, confirmed));
         }}
       />
       <label
@@ -97,7 +107,7 @@ export function Uploader({ uploads, leftOut, busy, onAdd, onRetry }: Props) {
         <div role="alert" className="rounded-xl border border-red-400/50 p-4 text-sm">
           <div className="flex items-center justify-between gap-4">
             <p>{count(failed.length, "upload")} didn&apos;t finish.</p>
-            <button type="button" onClick={onRetry} className="min-h-11 rounded-lg border border-white/30 px-4 hover:border-gold">
+            <button type="button" onClick={() => confirmFirst(onRetry)} className="min-h-11 rounded-lg border border-white/30 px-4 hover:border-gold">
               Try again
             </button>
           </div>
@@ -110,6 +120,7 @@ export function Uploader({ uploads, leftOut, busy, onAdd, onRetry }: Props) {
           </ul>
         </div>
       )}
+      {pending && <AddDialog year={year} onAdd={pending} onClose={() => setPending(null)} />}
     </section>
   );
 }

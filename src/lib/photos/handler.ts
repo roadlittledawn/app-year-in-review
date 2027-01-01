@@ -4,7 +4,7 @@ import { getAuthState } from "@/lib/auth/current-user";
 import { findPlace } from "./place";
 import { mongoPhotoRepo } from "./repo";
 import { mongoFamilyLinkRepo, mongoReviewRepo, mongoYearRepo } from "./review-repo";
-import { BadRequest, NotFound, NotRevealed, type AppServices, type Services } from "./service";
+import { BadRequest, NotFound, NotRevealed, ShowStarted, type AppServices, type Services } from "./service";
 import { s3Storage } from "./storage";
 import { requireYear } from "./years";
 
@@ -37,6 +37,7 @@ export async function handle(action: (services: AppServices, email: string) => P
     if (error instanceof BadRequest) return fail(error.message, 400);
     if (error instanceof NotFound) return fail(error.message, 404);
     if (error instanceof NotRevealed) return fail(error.message, 403);
+    if (error instanceof ShowStarted) return fail(error.message, 409);
     console.error(error);
     return fail("Something went wrong", 500);
   }

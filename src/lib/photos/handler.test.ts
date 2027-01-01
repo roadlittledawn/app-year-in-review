@@ -42,6 +42,11 @@ describe("addresses with a year", () => {
     }
   });
 
+  it("refuse adding to a started show until it's confirmed", async () => {
+    expect((await presign(request({ fingerprint: "a" }), at("2026"))).status).toBe(409);
+    expect((await presign(request({ fingerprint: "a", addToStartedShow: true }), at("2026"))).status).toBe(200);
+  });
+
   it("check who's asking before anything else", async () => {
     vi.mocked(getAuthState).mockResolvedValue({ status: "anonymous" } as Awaited<ReturnType<typeof getAuthState>>);
     expect((await getReview(request(), at("1999"))).status).toBe(401);

@@ -61,12 +61,13 @@ export function MyPhotos({ authBaseUrl, year }: { authBaseUrl: string; year: num
     [],
   );
   const onStatus = useCallback((status: ReviewStatus) => setReview((old) => old && { ...old, ...status }), []);
+  const onStarted = useCallback(() => setReview((old) => old && { ...old, revealed: true }), []);
   const [editing, setEditing] = useState<MyPhoto | null>(null);
   const onDeleted = useCallback(
     (id: string) => setReview((old) => old && { ...old, photos: old.photos.filter((p) => p.id !== id) }),
     [],
   );
-  const { uploads, leftOut, add, retry, busy } = useUploads(authBaseUrl, year, onSaved);
+  const { uploads, leftOut, add, retry, busy } = useUploads(authBaseUrl, year, onSaved, onStarted);
   const photos = useMemo(() => sortSlides(review?.photos ?? [], "earliest"), [review]);
 
   if (error && !review) {
@@ -86,7 +87,7 @@ export function MyPhotos({ authBaseUrl, year }: { authBaseUrl: string; year: num
     <div className="flex flex-col gap-10">
       <Reveal authBaseUrl={authBaseUrl} year={year} status={review} myCount={photos.length} uploading={busy} onStatus={onStatus} />
       {review.revealed && <FamilyLinkSection authBaseUrl={authBaseUrl} year={year} />}
-      <Uploader uploads={uploads} leftOut={leftOut} busy={busy} onAdd={add} onRetry={retry} />
+      <Uploader year={year} started={review.revealed} uploads={uploads} leftOut={leftOut} busy={busy} onAdd={add} onRetry={retry} />
       <section aria-label="My photos">
         <h2 className="text-2xl font-semibold">My photos ({photos.length})</h2>
         {undated > 0 && <p className="mt-1 text-sm text-gold">{undated} without a date will play last. Select one to add its date.</p>}

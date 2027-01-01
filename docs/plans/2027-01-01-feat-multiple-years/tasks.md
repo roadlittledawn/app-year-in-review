@@ -30,7 +30,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Change: add the switcher to each year's page, with "Start 2027" when it's available. Show only that year's family link on its page.
   - Verify: manual, on a computer and a phone: start 2027, see it in the other account, switch between years, check that an existing 2026 family link still plays, and see the warning when switching during an upload
 
-- [ ] **4. feat(photos): confirm before adding to a finished show**
+- [x] **4. feat(photos): confirm before adding to a finished show**
   - Covers: R8, R11, N2
   - Change: refuse new photos and clips for a revealed year unless the request is confirmed. Add the dialog to the uploader.
   - Verify: service tests: photos and clips are refused without confirmation and accepted with it, a reveal partway through an upload blocks the rest, and edits and deletes still work. Manual: add a photo to the revealed test year, cancel once, then confirm and see it in the show
