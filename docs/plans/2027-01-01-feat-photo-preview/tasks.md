@@ -16,7 +16,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Covers: R2, N1, N2, N3
   - Verify: service tests before the reveal: only my photos come back, nothing about the other person's is in the response, switched-off clips are left out, ready and revealed states don't change, and the real show is still refused. Route tests: the request can't name another person, signed-out visitors are refused, and unstarted years aren't found. Manual: none
 
-- [ ] **2. feat(preview): add the preview page and button**
+- [x] **2. feat(preview): add the preview page and button**
   - Covers: R1, R3, R4, R5, R6, N4, N5
   - Verify: manual: preview 2027 on a computer, with a caption, a place and a switched-off clip; exit and return to 2027; check there's no button on 2026; try it at phone width
 
