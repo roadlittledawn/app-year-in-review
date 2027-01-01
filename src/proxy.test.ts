@@ -22,10 +22,10 @@ describe("the gate, signed out", () => {
 
   it("lets nothing else through", async () => {
     for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) expect(await passes("/family/abc", method), method).toBe(false);
-    for (const path of ["/", "/show", "/family", "/family/", "/family/abc/more", "/familyx/abc", "/x/family/abc", "/family/../show", "/api/family/abc"]) {
+    for (const path of ["/", "/2026", "/2026/show", "/show", "/family", "/family/", "/family/abc/more", "/familyx/abc", "/x/family/abc", "/family/../show", "/api/family/abc"]) {
       expect(await passes(path), path).toBe(false);
     }
-    for (const path of ["/api/show", "/api/review", "/api/family-links", "/api/family-links/2026"]) {
+    for (const path of ["/api/years/2026/show", "/api/years/2026/review", "/api/years/2026/photos/presign", "/api/family-links", "/api/family-links/2026", "/api/years"]) {
       expect((await visit(path)).status, path).toBe(401);
     }
   });

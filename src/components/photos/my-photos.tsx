@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/auth/client";
 import type { MyPhoto, ReviewResponse, ReviewStatus } from "@/lib/photos/types";
 import { sortSlides } from "@/lib/show/slides";
-import { FamilyLinks } from "./family-links";
+import { FamilyLinkSection } from "./family-link";
 import { PhotoEditor } from "./photo-editor";
 import { Reveal } from "./reveal";
 import { Uploader } from "./uploader";
@@ -39,20 +39,20 @@ function PhotoCard({ photo, onOpen }: { photo: MyPhoto; onOpen: () => void }) {
   );
 }
 
-export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
+export function MyPhotos({ authBaseUrl, year }: { authBaseUrl: string; year: number }) {
   const [review, setReview] = useState<ReviewResponse | null>(null);
   const [error, setError] = useState(false);
 
   const load = useCallback(
     () =>
-      api<ReviewResponse>(authBaseUrl, "/api/review").then(
+      api<ReviewResponse>(authBaseUrl, `/api/years/${year}/review`).then(
         (value) => {
           setReview(value);
           setError(false);
         },
         () => setError(true),
       ),
-    [authBaseUrl],
+    [authBaseUrl, year],
   );
   useEffect(() => void load(), [load]);
 
@@ -61,12 +61,13 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
     [],
   );
   const onStatus = useCallback((status: ReviewStatus) => setReview((old) => old && { ...old, ...status }), []);
+  const onStarted = useCallback(() => setReview((old) => old && { ...old, revealed: true }), []);
   const [editing, setEditing] = useState<MyPhoto | null>(null);
   const onDeleted = useCallback(
     (id: string) => setReview((old) => old && { ...old, photos: old.photos.filter((p) => p.id !== id) }),
     [],
   );
-  const { uploads, leftOut, add, retry, busy } = useUploads(authBaseUrl, onSaved);
+  const { uploads, leftOut, add, retry, busy } = useUploads(authBaseUrl, year, onSaved, onStarted);
   const photos = useMemo(() => sortSlides(review?.photos ?? [], "earliest"), [review]);
 
   if (error && !review) {
@@ -84,15 +85,14 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
   const undated = photos.filter((photo) => !photo.takenAt).length;
   return (
     <div className="flex flex-col gap-10">
-      <Reveal authBaseUrl={authBaseUrl} status={review} myCount={photos.length} uploading={busy} onStatus={onStatus} />
-      {/* The key makes it look again once the show starts. */}
-      <FamilyLinks key={String(review.revealed)} authBaseUrl={authBaseUrl} />
-      <Uploader uploads={uploads} leftOut={leftOut} busy={busy} onAdd={add} onRetry={retry} />
+      <Reveal authBaseUrl={authBaseUrl} year={year} status={review} myCount={photos.length} uploading={busy} onStatus={onStatus} />
+      {review.revealed && <FamilyLinkSection authBaseUrl={authBaseUrl} year={year} />}
+      <Uploader year={year} started={review.revealed} uploads={uploads} leftOut={leftOut} busy={busy} onAdd={add} onRetry={retry} />
       <section aria-label="My photos">
         <h2 className="text-2xl font-semibold">My photos ({photos.length})</h2>
         {undated > 0 && <p className="mt-1 text-sm text-gold">{undated} without a date will play last. Select one to add its date.</p>}
         {photos.length === 0 ? (
-          <p className="mt-4 text-muted">Nothing here yet. Add your favorites from {review.year}.</p>
+          <p className="mt-4 text-muted">Nothing here yet. Add your favorites from {year}.</p>
         ) : (
           <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {photos.map((photo) => (
@@ -106,6 +106,7 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
           key={editing.id}
           photo={editing}
           authBaseUrl={authBaseUrl}
+          year={year}
           onSaved={onSaved}
           onDeleted={onDeleted}
           onClose={() => setEditing(null)}

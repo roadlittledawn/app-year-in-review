@@ -15,7 +15,11 @@ function refresh(authBaseUrl: string): Promise<boolean> {
   return inFlight;
 }
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
 
 /** Calls this app's API and returns its JSON. Goes to sign-in when the session is over. */
 export async function api<T>(authBaseUrl: string, path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {
@@ -36,7 +40,7 @@ export async function api<T>(authBaseUrl: string, path: string, body?: unknown, 
   }
   if (!response.ok) {
     const { error } = await response.json().catch(() => ({ error: null }));
-    throw new ApiError(typeof error === "string" ? error : "Something went wrong");
+    throw new ApiError(typeof error === "string" ? error : "Something went wrong", response.status);
   }
   return response.json();
 }

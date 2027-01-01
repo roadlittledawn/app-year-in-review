@@ -23,7 +23,7 @@ const QUESTIONS: Record<Change, { title: string; text: string; button: string; m
   },
 };
 
-function LinkRow({ authBaseUrl, link, onChange }: { authBaseUrl: string; link: FamilyLink; onChange: (link: FamilyLink) => void }) {
+function LinkControls({ authBaseUrl, link, onChange }: { authBaseUrl: string; link: FamilyLink; onChange: (link: FamilyLink) => void }) {
   const { year, token } = link;
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -61,8 +61,7 @@ function LinkRow({ authBaseUrl, link, onChange }: { authBaseUrl: string; link: F
 
   const question = QUESTIONS[asking];
   return (
-    <li className="flex flex-col gap-3">
-      <h3 className="text-lg font-medium">{year}</h3>
+    <div className="flex flex-col gap-3">
       {token ? (
         <>
           <input
@@ -88,7 +87,7 @@ function LinkRow({ authBaseUrl, link, onChange }: { authBaseUrl: string; link: F
       {error && <p role="alert" className="text-red-300">{error}</p>}
 
       <dialog ref={dialog} aria-labelledby={`family-${year}`} className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-panel p-6 text-paper backdrop:bg-black/70">
-        <h4 id={`family-${year}`} className="text-2xl font-semibold">{question.title}</h4>
+        <h3 id={`family-${year}`} className="text-2xl font-semibold">{question.title}</h3>
         <p className="mt-2 text-muted">{question.text}</p>
         <div className="mt-6 flex gap-3">
           <button type="button" className={primary} onClick={() => void send(question.method, asking === "replace" ? "Link replaced." : "Link turned off.")}>
@@ -97,40 +96,33 @@ function LinkRow({ authBaseUrl, link, onChange }: { authBaseUrl: string; link: F
           <button type="button" className={secondary} onClick={() => dialog.current?.close()}>Cancel</button>
         </div>
       </dialog>
-    </li>
+    </div>
   );
 }
 
-/** Lets either person share a revealed year's show. Shows nothing until a year has been revealed. */
-export function FamilyLinks({ authBaseUrl }: { authBaseUrl: string }) {
-  const [links, setLinks] = useState<FamilyLink[]>([]);
+/** Lets either person share this year's show, once it has started. */
+export function FamilyLinkSection({ authBaseUrl, year }: { authBaseUrl: string; year: number }) {
+  const [link, setLink] = useState<FamilyLink | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     api<FamilyLinksResponse>(authBaseUrl, "/api/family-links").then(
-      (response) => setLinks(response.links),
+      ({ links }) => setLink(links.find((other) => other.year === year) ?? null),
       () => setFailed(true),
     );
-  }, [authBaseUrl]);
+  }, [authBaseUrl, year]);
 
   if (failed) return <p role="alert" className="text-muted">The family link couldn&apos;t be loaded. Reload the page to try again.</p>;
-  if (links.length === 0) return null;
+  if (!link) return null;
   return (
-    <section aria-labelledby="family-links" className="flex flex-col gap-4 rounded-2xl bg-panel p-5 sm:p-6">
+    <section aria-labelledby="family-link" className="flex flex-col gap-4 rounded-2xl bg-panel p-5 sm:p-6">
       <div>
-        <h2 id="family-links" className="text-2xl font-semibold">Family link</h2>
-        <p className="mt-1 text-muted">Anyone with the link can watch the slideshow, without signing in. Captions and places are included.</p>
+        <h2 id="family-link" className="text-2xl font-semibold">Family link</h2>
+        <p className="mt-1 text-muted">
+          Anyone with the link can watch the {year} slideshow, without signing in. Captions and places are included.
+        </p>
       </div>
-      <ul className="flex flex-col gap-6">
-        {links.map((link) => (
-          <LinkRow
-            key={link.year}
-            authBaseUrl={authBaseUrl}
-            link={link}
-            onChange={(changed) => setLinks((old) => old.map((other) => (other.year === changed.year ? changed : other)))}
-          />
-        ))}
-      </ul>
+      <LinkControls authBaseUrl={authBaseUrl} link={link} onChange={setLink} />
     </section>
   );
 }

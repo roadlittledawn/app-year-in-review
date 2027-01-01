@@ -7,6 +7,7 @@ import type { MyPhoto } from "@/lib/photos/types";
 interface Props {
   photo: MyPhoto;
   authBaseUrl: string;
+  year: number;
   onSaved: (photo: MyPhoto) => void;
   onDeleted: (id: string) => void;
   onClose: () => void;
@@ -14,7 +15,7 @@ interface Props {
 
 const field = "mt-1 block min-h-11 w-full rounded-lg border border-white/20 bg-night px-3 py-2";
 
-export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }: Props) {
+export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -46,7 +47,7 @@ export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }:
       const date = String(form.get("takenAt") ?? "");
       const { photo: saved } = await api<{ photo: MyPhoto }>(
         authBaseUrl,
-        `/api/photos/${photo.id}`,
+        `/api/years/${year}/photos/${photo.id}`,
         {
           // Browsers leave the seconds off when they're zero.
           takenAt: date ? (date.length === 16 ? `${date}:00` : date.slice(0, 19)) : null,
@@ -61,7 +62,7 @@ export function PhotoEditor({ photo, authBaseUrl, onSaved, onDeleted, onClose }:
 
   const remove = () =>
     attempt(async () => {
-      await api(authBaseUrl, `/api/photos/${photo.id}`, undefined, "DELETE");
+      await api(authBaseUrl, `/api/years/${year}/photos/${photo.id}`, undefined, "DELETE");
       onDeleted(photo.id);
     });
 
