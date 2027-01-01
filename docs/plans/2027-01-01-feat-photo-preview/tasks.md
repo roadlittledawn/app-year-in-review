@@ -12,7 +12,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
 
 ## Tasks
 
-- [ ] **1. feat(preview): add an API for my own slides**
+- [x] **1. feat(preview): add an API for my own slides**
   - Covers: R2, N1, N2, N3
   - Verify: service tests before the reveal: only my photos come back, nothing about the other person's is in the response, switched-off clips are left out, ready and revealed states don't change, and the real show is still refused. Route tests: the request can't name another person, signed-out visitors are refused, and unstarted years aren't found. Manual: none
 

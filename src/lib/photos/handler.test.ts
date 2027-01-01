@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as getPreview } from "@/app/api/years/[year]/preview/route";
 import { GET as getReview } from "@/app/api/years/[year]/review/route";
 import { GET as getShow } from "@/app/api/years/[year]/show/route";
 import { POST as presign } from "@/app/api/years/[year]/photos/presign/route";
 import { getAuthState } from "@/lib/auth/current-user";
+import { mongoPhotoRepo } from "./repo";
 
 vi.mock("@/lib/auth/current-user", () => ({ getAuthState: vi.fn() }));
 vi.mock("./storage", () => ({ s3Storage: { uploadUrl: async (year: number) => `put:${year}`, viewUrl: async () => "get" } }));
 vi.mock("./repo", () => ({
-  mongoPhotoRepo: { listAll: async () => [], listByOwner: async () => [], countByOthers: async () => 0, hasFingerprint: async () => false },
+  mongoPhotoRepo: { listAll: async () => [], listByOwner: vi.fn(async () => []), countByOthers: async () => 0, hasFingerprint: async () => false },
 }));
 vi.mock("./review-repo", () => ({
   mongoFamilyLinkRepo: {},
@@ -42,6 +44,14 @@ describe("addresses with a year", () => {
     }
   });
 
+  it("preview only for the person signed in, whoever the request names", async () => {
+    const asOther = new Request("https://x.example/?email=other@example.com&owner=other@example.com", { headers: { "x-email": "other@example.com" } });
+    vi.mocked(mongoPhotoRepo.listByOwner).mockClear();
+    expect(await (await getPreview(asOther, at("2027"))).json()).toEqual({ year: 2027, slides: [] });
+    expect(vi.mocked(mongoPhotoRepo.listByOwner).mock.calls).toEqual([[2027, "me@example.com"]]);
+    expect((await getPreview(request(), at("2028"))).status).toBe(404);
+  });
+
   it("refuse adding to a started show until it's confirmed", async () => {
     expect((await presign(request({ fingerprint: "a" }), at("2026"))).status).toBe(409);
     expect((await presign(request({ fingerprint: "a", addToStartedShow: true }), at("2026"))).status).toBe(200);
@@ -50,5 +60,6 @@ describe("addresses with a year", () => {
   it("check who's asking before anything else", async () => {
     vi.mocked(getAuthState).mockResolvedValue({ status: "anonymous" } as Awaited<ReturnType<typeof getAuthState>>);
     expect((await getReview(request(), at("1999"))).status).toBe(401);
+    expect((await getPreview(request(), at("2027"))).status).toBe(401);
   });
 });
