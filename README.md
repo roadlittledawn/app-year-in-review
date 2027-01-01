@@ -4,15 +4,23 @@ A private app for two people to collect their favorite photos of the year in sec
 
 ## Using it
 
-1. Each person adds photos. Until the show starts, the other sees only how many there are.
+1. Start the year, if nobody has yet. Each person adds photos to it. Until the show starts, the other sees only how many there are.
 2. Both press **I'm ready**, then either presses **Start the show**. That reveals everything and can't be undone.
 3. On a Mac, open the show full screen and send it to the TV with AirPlay.
 
 `/show/local` plays photos straight from the computer, without uploading or revealing anything.
 
+### Years
+
+Each year has its own page, such as `/2026`, with its own photos, reveal and family link. The home page opens the newest one, and the buttons at the top switch between them.
+
+When a new calendar year begins (Pacific time), a **Start** button appears for it. Either person can press it, and it can't be undone in the app. Earlier years stay as they are, and their shows can be watched again.
+
+After a show has started, you can still edit and delete your own photos. Adding more asks for confirmation, because they appear in the show right away, including for family. The app also asks before adding photos dated in a different year. A photo can't be moved between years: delete it and add it to the other one.
+
 ### Sharing with family
 
-Once the show has started, either person can create a **Family link** on the home page. Anyone with the link can watch the slideshow without signing in, including captions and places. They can't see anything else.
+Once the show has started, either person can create a **Family link** on that year's page. Anyone with the link can watch the slideshow without signing in, including captions and places. They can't see anything else.
 
 Each year has one link, which works until someone replaces it or turns it off. That stops new visits right away, but a show that's already open can keep loading photos for up to 18 hours.
 
@@ -43,6 +51,10 @@ The database tests run only when `MONGODB_URI` is set and `MONGODB_DB` is `yeari
 Netlify deploy previews can't show photos: they have no AWS keys, and the photo bucket doesn't accept their address. Test photos and slideshows locally.
 
 `/family/*` is limited to about 60 visits a minute from each address, in `netlify.toml`.
+
+To sign in locally, clang-auth needs this app registered with the slug `yearinreview` and the origin `http://yearinreview.localtest.me:3010`, and a user with access to it who is also in `CONTRIBUTOR_EMAILS`.
+
+A year exists once it has a record in the `reviews` collection. Every API address that deals with photos or the show names its year, as in `/api/years/2026/show`.
 
 ## Releasing
 
