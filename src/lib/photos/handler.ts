@@ -4,7 +4,7 @@ import { getAuthState } from "@/lib/auth/current-user";
 import { reviewYear } from "@/lib/env";
 import { findPlace } from "./place";
 import { mongoPhotoRepo } from "./repo";
-import { mongoReviewRepo } from "./review-repo";
+import { mongoFamilyLinkRepo, mongoReviewRepo } from "./review-repo";
 import { BadRequest, NotFound, NotRevealed, type Services } from "./service";
 import { s3Storage } from "./storage";
 
@@ -22,6 +22,7 @@ export async function handle(action: (services: Services, email: string) => Prom
       year: reviewYear(),
       repo: mongoPhotoRepo,
       reviews: mongoReviewRepo,
+      familyLinks: mongoFamilyLinkRepo,
       contributors: authSettings().contributors,
       storage: s3Storage,
       findPlace,

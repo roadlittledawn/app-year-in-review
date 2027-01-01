@@ -6,7 +6,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
 
 ## Tasks
 
-- [ ] **1. feat(family): add link storage and contributor API**
+- [x] **1. feat(family): add link storage and contributor API**
   - Covers: R1, R2, R3, R4, R5, N1
   - Change: add `familyToken` to the review record, with repo and service functions to list, create, replace and turn off links. Add the `/api/family-links` routes.
   - Verify: service tests: refused before the reveal, creating twice returns the same link, replacing changes it, turning off clears it, a bad year is refused, and the token is 43 characters. Database tests: the reveal condition, and two creates at once give one link. Manual: none

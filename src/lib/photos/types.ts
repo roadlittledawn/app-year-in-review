@@ -70,3 +70,13 @@ export type PresignResponse = { duplicate: true } | { duplicate: false; id: stri
 
 /** `no-photo`: none of this person's photos match, so there's nothing to attach the clip to. */
 export type ClipPresignResponse = { status: "no-photo" | "attached" } | { status: "upload"; url: string };
+
+/** The secret part of a year's family link. Null when there's no working link. */
+export interface FamilyLink {
+  year: number;
+  token: string | null;
+}
+
+export interface FamilyLinksResponse {
+  links: FamilyLink[];
+}
