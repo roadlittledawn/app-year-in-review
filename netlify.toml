@@ -8,3 +8,16 @@
 # The site was created through the API, which skips framework detection.
 [[plugins]]
   package = "@netlify/plugin-nextjs"
+
+# The family link is public, so limit it to 60 visits per minute from each address.
+# It leads back to the same page: a redirect is the only place to set this for a Next.js page.
+[[redirects]]
+  from = "/family/*"
+  to = "/family/:splat"
+  status = 200
+  force = true
+
+  [redirects.rate_limit]
+    window_limit = 60
+    window_size = 60
+    aggregate_by = ["ip", "domain"]

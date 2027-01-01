@@ -10,6 +10,12 @@ A private app for two people to collect their favorite photos of the year in sec
 
 `/show/local` plays photos straight from the computer, without uploading or revealing anything.
 
+### Sharing with family
+
+Once the show has started, either person can create a **Family link** on the home page. Anyone with the link can watch the slideshow without signing in, including captions and places. They can't see anything else.
+
+Each year has one link, which works until someone replaces it or turns it off. That stops new visits right away, but a show that's already open can keep loading photos for up to 18 hours.
+
 ### Photos and Live Photos from a Mac
 
 The app takes JPEG or PNG photos and MP4 clips. Apple Photos exports originals as HEIC and MOV, so convert the exported folder first:
@@ -33,6 +39,10 @@ npm run typecheck && npm run lint && npm test && npm run build
 ```
 
 The database tests run only when `MONGODB_URI` is set and `MONGODB_DB` is `yearinreview-test`.
+
+Netlify deploy previews can't show photos: they have no AWS keys, and the photo bucket doesn't accept their address. Test photos and slideshows locally.
+
+`/family/*` is limited to about 60 visits a minute from each address, in `netlify.toml`.
 
 ## Releasing
 

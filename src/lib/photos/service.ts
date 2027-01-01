@@ -1,3 +1,4 @@
+import type { FamilyLinkRepo } from "./family";
 import type {
   ClipPresignResponse,
   MyPhoto,
@@ -51,6 +52,7 @@ export interface Services {
   year: number;
   repo: PhotoRepo;
   reviews: ReviewRepo;
+  familyLinks: FamilyLinkRepo;
   /** The two people. Both must be ready before the show can start. */
   contributors: string[];
   storage: PhotoStorage;
