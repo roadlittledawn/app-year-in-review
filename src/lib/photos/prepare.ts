@@ -19,18 +19,33 @@ export async function fingerprint(file: File): Promise<string> {
   return `sha256:${[...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
 
+async function open(url: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return image;
+}
+
+export async function canOpen(file: Blob): Promise<boolean> {
+  const url = URL.createObjectURL(file);
+  try {
+    await open(url);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** Makes the three JPEG sizes, turned upright. Each is drawn from the one before, which is faster. */
 export async function resize(file: Blob): Promise<Record<PhotoSize, Blob>> {
   const url = URL.createObjectURL(file);
   const canvases: HTMLCanvasElement[] = [];
   try {
-    const image = new Image();
-    image.src = url;
-    try {
-      await image.decode();
-    } catch {
-      throw new Error("This browser can't open this photo. Export it as JPEG, or use Safari.");
-    }
+    const image = await open(url).catch(() => {
+      throw new Error("This photo couldn't be opened. It may be damaged.");
+    });
     let source: CanvasImageSource = image;
     const result = {} as Record<PhotoSize, Blob>;
     for (const { size, longest, quality } of OUTPUTS) {

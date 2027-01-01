@@ -2,7 +2,8 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { checkYears, type YearCheck } from "@/lib/photos/other-years";
-import { isPhoneOrTablet } from "@/lib/photos/pairs";
+import { isPhoneOrTablet, leaveOutHeic } from "@/lib/photos/pairs";
+import { canOpen } from "@/lib/photos/prepare";
 import { readMetadata } from "@/lib/show/metadata";
 import { AddDialog } from "./add-dialog";
 import type { LeftOut, Upload } from "./use-uploads";
@@ -14,11 +15,13 @@ interface Props {
   uploads: Upload[];
   leftOut: LeftOut;
   busy: boolean;
-  onAdd: (files: File[], addToStartedShow: boolean) => void;
+  onAdd: (files: File[], addToStartedShow: boolean, heicCount: number) => void;
   onRetry: (addToStartedShow: boolean) => void;
 }
 
 const PHOTOS = "image/jpeg,image/png";
+/** Everything in an Apple Photos export. The extensions are for browsers that don't know the types. */
+const EXPORTS = `${PHOTOS},image/heic,image/heif,.heic,.heif,video/mp4,video/quicktime,.mov`;
 const never = () => () => {};
 
 const count = (amount: number, thing: string) => `${amount} ${thing}${amount === 1 ? "" : "s"}`;
@@ -43,17 +46,18 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
   const finished = uploads.filter((upload) => upload.status === "done" || upload.status === "failed").length;
   // Starts as photos only, so a phone never offers video, even for a moment.
   const takesClips = useSyncExternalStore(never, () => !isPhoneOrTablet(navigator), () => false);
-  const { unmatched, unsupported } = leftOut;
+  const { unmatched, unsupported, heicCount } = leftOut;
   const [checking, setChecking] = useState(false);
   /** Waiting for an answer: a new choice of files, or another try at the ones that failed. */
-  const [asking, setAsking] = useState<YearCheck<File> | "retry" | null>(null);
+  const [asking, setAsking] = useState<(YearCheck<File> & { heicCount: number }) | "retry" | null>(null);
 
-  const choose = async (files: File[]) => {
+  const choose = async (chosen: File[]) => {
     setChecking(true);
+    const { files, heicCount } = await leaveOutHeic(chosen, canOpen);
     const check = await checkYears(files, year, async (photo) => (await readMetadata(photo)).takenAt);
     setChecking(false);
-    if (check.photoCount > 0 && (started || check.otherCount > 0)) setAsking(check);
-    else onAdd(files, false);
+    if (check.photoCount > 0 && (started || check.otherCount > 0)) setAsking({ ...check, heicCount });
+    else onAdd(files, false, heicCount);
   };
   const retry = () => {
     if (started) setAsking("retry");
@@ -67,7 +71,7 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
         id="add-photos"
         className="peer sr-only"
         // Asking for JPEG makes an iPhone convert its HEIC photos before handing them over.
-        accept={takesClips ? `${PHOTOS},video/mp4,video/quicktime,.mov` : PHOTOS}
+        accept={takesClips ? EXPORTS : PHOTOS}
         multiple
         disabled={checking}
         onChange={(event) => {
@@ -94,12 +98,18 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
 
       {uploads.length === 0 && takesClips && (
         <p className="text-sm text-muted">
-          For Live Photos, choose the photos and their MOV or MP4 clips together. Choosing a folder again adds only what&apos;s missing.
+          From Apple Photos, use Export Unmodified Original, then choose everything in that folder. Choosing it again adds only what&apos;s missing.
         </p>
       )}
 
-      {(unmatched.length > 0 || unsupported.length > 0) && (
-        <div role="alert" className="rounded-xl border border-gold/50 p-4 text-sm">
+      {(unmatched.length > 0 || unsupported.length > 0 || heicCount > 0) && (
+        <div role="alert" className="flex flex-col gap-2 rounded-xl border border-gold/50 p-4 text-sm">
+          {heicCount > 0 && (
+            <p>
+              Left out {count(heicCount, "HEIC photo")}, because this browser can&apos;t open {heicCount === 1 ? "it" : "them"}. To add{" "}
+              {heicCount === 1 ? "it" : "them"}, open this page in Safari on a Mac and choose the same files again.
+            </p>
+          )}
           {unmatched.length > 0 && (
             <p>
               Left out {count(unmatched.length, "clip")} with no photo of the same name chosen:{" "}
@@ -137,8 +147,8 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
           year={year}
           started={started}
           others={asking !== "retry" && asking.otherCount > 0 ? asking : null}
-          onAdd={() => (asking === "retry" ? onRetry(started) : onAdd(asking.files, started))}
-          onLeaveOut={() => asking !== "retry" && onAdd(asking.withoutOthers, started)}
+          onAdd={() => (asking === "retry" ? onRetry(started) : onAdd(asking.files, started, asking.heicCount))}
+          onLeaveOut={() => asking !== "retry" && onAdd(asking.withoutOthers, started, asking.heicCount)}
           onClose={() => setAsking(null)}
         />
       )}

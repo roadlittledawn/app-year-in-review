@@ -22,6 +22,8 @@ export interface Upload {
 export interface LeftOut {
   unmatched: string[];
   unsupported: string[];
+  /** HEIC photos this browser can't open. */
+  heicCount: number;
 }
 
 const PARALLEL = 3;
@@ -37,7 +39,7 @@ async function send(url: string, type: string, body: Blob) {
  */
 export function useUploads(authBaseUrl: string, year: number, onSaved: (photo: MyPhoto) => void, onStarted: () => void) {
   const [uploads, setUploads] = useState<Upload[]>([]);
-  const [leftOut, setLeftOut] = useState<LeftOut>({ unmatched: [], unsupported: [] });
+  const [leftOut, setLeftOut] = useState<LeftOut>({ unmatched: [], unsupported: [], heicCount: 0 });
   const nextKey = useRef(0);
   const queue = useRef<Upload[]>([]);
   const active = useRef(0);
@@ -109,9 +111,9 @@ export function useUploads(authBaseUrl: string, year: number, onSaved: (photo: M
   }, [addClip, addPhoto, onStarted]);
 
   const add = useCallback(
-    (files: File[], addToStartedShow: boolean) => {
+    (files: File[], addToStartedShow: boolean, heicCount: number) => {
       const { items, unmatched, unsupported } = pairFiles(files);
-      setLeftOut({ unmatched: unmatched.map((f) => f.name), unsupported: unsupported.map((f) => f.name) });
+      setLeftOut({ unmatched: unmatched.map((f) => f.name), unsupported: unsupported.map((f) => f.name), heicCount });
       const added = items.map(
         (item): Upload => ({ ...item, addToStartedShow, key: nextKey.current++, status: "waiting", added: { photo: false, clip: false } }),
       );

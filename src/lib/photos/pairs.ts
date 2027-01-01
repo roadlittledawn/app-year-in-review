@@ -6,8 +6,10 @@ export const isMp4 = (file: { type: string }) => file.type === "video/mp4";
 /** Apple Photos exports clips as MOV. */
 export const isClip = (file: { name: string; type: string }) => isMp4(file) || file.type === "video/quicktime" || /\.mov$/i.test(file.name);
 
-/** Includes HEIC, which Safari can open. A browser that can't will say so for that photo. */
-const isPhoto = (file: { name: string; type: string }) => file.type.startsWith("image/") || /\.hei[cf]$/i.test(file.name);
+/** What iPhones take. Only Safari can open it. */
+export const isHeic = (file: { name: string; type: string }) => /^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name);
+
+const isPhoto = (file: { name: string; type: string }) => file.type.startsWith("image/") || isHeic(file);
 
 export interface Selection<F> {
   /** Every photo, with its clip when one was chosen too. */
@@ -30,6 +32,26 @@ export function pairFiles<F extends { name: string; type: string }>(files: F[]):
     unmatched: files.filter((file) => isClip(file) && !names.has(baseName(file))),
     unsupported: files.filter((file) => !isClip(file) && !isPhoto(file) && !file.name.startsWith(".")),
   };
+}
+
+/** The files without these photos and their clips. Two photos can share a clip, and it stays if either of them does. */
+export function withoutPhotos<F extends { name: string; type: string }>(files: F[], photos: ReadonlySet<F>): F[] {
+  const left = new Set([...photos].map(baseName));
+  const kept = new Set(files.filter((file) => isPhoto(file) && !photos.has(file)).map(baseName));
+  return files.filter((file) => !photos.has(file) && !(isClip(file) && left.has(baseName(file)) && !kept.has(baseName(file))));
+}
+
+/**
+ * Leaves out the HEIC photos when this browser can't open them. Asks about a few rather
+ * than one, in case the first is damaged.
+ */
+export async function leaveOutHeic<F extends { name: string; type: string }>(
+  files: F[],
+  canOpen: (photo: F) => Promise<boolean>,
+): Promise<{ files: F[]; heicCount: number }> {
+  const heic = files.filter(isHeic);
+  for (const photo of heic.slice(0, 3)) if (await canOpen(photo)) return { files, heicCount: 0 };
+  return { files: withoutPhotos(files, new Set(heic)), heicCount: heic.length };
 }
 
 /**

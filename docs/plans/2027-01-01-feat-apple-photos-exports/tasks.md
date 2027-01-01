@@ -24,7 +24,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Change: accept MOV on a computer, pair it by name, and convert each clip before sending it
   - Verify: unit tests for pairing, including a MOV and an MP4 of the same name. Run real clips through the same conversion code in Safari and Chrome, including upside-down ones, which the first test didn't cover, and an MP4 with location data. Check length, direction, sound and tags with ffprobe. Manual: add several Live Photos and play them in the preview
 
-- [ ] **3. feat(photos): accept HEIC photos on a computer**
+- [x] **3. feat(photos): accept HEIC photos on a computer**
   - Covers: R1, R2, R4
   - Verify: unit tests for leaving HEIC photos out with their clips. Manual: add HEIC photos in Safari with dates and places kept; choose the same folder in Chrome and see one message
 
