@@ -25,7 +25,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Change: move the photo, review and show routes under `/api/years/:year`. Add `/:year` and `/:year/show`. Make `/` open the newest year, or offer to start one when there are none. Marking ready no longer creates a year. Remove `REVIEW_YEAR` from the code and `.env.example`.
   - Verify: service tests with 2026 revealed and 2027 not: the 2027 show is refused, its review gives only the count and ready state, and a photo can't be edited or deleted through another year. Route tests: bad and unstarted years get 404. Gate tests cover the new addresses. Manual: open 2026, watch its show, and open `/1999` and see "not found"
 
-- [ ] **3. feat(years): add the year switcher and start button**
+- [x] **3. feat(years): add the year switcher and start button**
   - Covers: R3, R4, R7, N3
   - Change: add the switcher to each year's page, with "Start 2027" when it's available. Show only that year's family link on its page.
   - Verify: manual, on a computer and a phone: start 2027, see it in the other account, switch between years, check that an existing 2026 family link still plays, and see the warning when switching during an upload

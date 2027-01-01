@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/auth/client";
@@ -73,7 +72,8 @@ export function Reveal({ authBaseUrl, year, status, myCount, uploading, onStatus
             : `The other person has added ${others} and is ${otherReady ? "ready" : "still choosing"}. No peeking.`}
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        {revealed && <Link href={`/${year}/show`} className={`${primary} grid place-items-center`}>Watch the show</Link>}
+        {/* A full page load, so the browser can warn about an unfinished upload. */}
+        {revealed && <a href={`/${year}/show`} className={`${primary} grid place-items-center`}>Watch the show</a>}
         {!revealed && meReady && otherReady && (
           <button type="button" className={primary} disabled={busy || uploading} onClick={() => confirm.current?.showModal()}>
             Start the show
