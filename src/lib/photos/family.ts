@@ -1,4 +1,4 @@
-import { BadRequest, type Services } from "./service";
+import { BadRequest, type AppServices } from "./service";
 import type { FamilyLink, FamilyLinksResponse, FamilyShow } from "./types";
 
 /** These find a year only once its show has started, so a link can't exist before the reveal. */
@@ -23,12 +23,12 @@ function parseYear(value: string): number {
 
 const notRevealed = () => new BadRequest("That year's show hasn't started yet");
 
-export async function listFamilyLinks(s: Services): Promise<FamilyLinksResponse> {
+export async function listFamilyLinks(s: Pick<AppServices, "familyLinks">): Promise<FamilyLinksResponse> {
   return { links: await s.familyLinks.list() };
 }
 
 /** Keeps a link that already exists, so both people can press this without breaking the other's. */
-export async function createFamilyLink(s: Services, yearText: string): Promise<FamilyLink> {
+export async function createFamilyLink(s: Pick<AppServices, "familyLinks">, yearText: string): Promise<FamilyLink> {
   const year = parseYear(yearText);
   const token = await s.familyLinks.create(year, newToken());
   if (!token) throw notRevealed();
@@ -36,14 +36,14 @@ export async function createFamilyLink(s: Services, yearText: string): Promise<F
 }
 
 /** The old link stops working. */
-export async function replaceFamilyLink(s: Services, yearText: string): Promise<FamilyLink> {
+export async function replaceFamilyLink(s: Pick<AppServices, "familyLinks">, yearText: string): Promise<FamilyLink> {
   const year = parseYear(yearText);
   const token = newToken();
   if (!(await s.familyLinks.set(year, token))) throw notRevealed();
   return { year, token };
 }
 
-export async function turnOffFamilyLink(s: Services, yearText: string): Promise<FamilyLink> {
+export async function turnOffFamilyLink(s: Pick<AppServices, "familyLinks">, yearText: string): Promise<FamilyLink> {
   const year = parseYear(yearText);
   if (!(await s.familyLinks.set(year, null))) throw notRevealed();
   return { year, token: null };
@@ -51,9 +51,9 @@ export async function turnOffFamilyLink(s: Services, yearText: string): Promise<
 
 /**
  * The show for someone with the link, who isn't signed in. Null for any link that doesn't work,
- * with no reason given. The year comes from the link, so old links outlive REVIEW_YEAR.
+ * with no reason given. The year comes from the link, so a link keeps showing its own year.
  */
-export async function getFamilyShow(s: Pick<Services, "familyLinks" | "repo" | "storage">, token: string): Promise<FamilyShow | null> {
+export async function getFamilyShow(s: Pick<AppServices, "familyLinks" | "repo" | "storage">, token: string): Promise<FamilyShow | null> {
   if (!/^[\w-]{43}$/.test(token)) return null;
   const year = await s.familyLinks.findYear(token);
   if (year === null) return null;

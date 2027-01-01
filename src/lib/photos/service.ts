@@ -12,6 +12,7 @@ import type {
   ShowResponse,
 } from "./types";
 import { SIZES } from "./types";
+import type { YearRepo } from "./years";
 
 export interface ReviewState {
   ready: string[];
@@ -20,7 +21,7 @@ export interface ReviewState {
 
 export interface ReviewRepo {
   get(year: number): Promise<ReviewState>;
-  /** False once the show has started, when ready can't change any more. */
+  /** False once the show has started, when ready can't change any more. Never starts a year. */
   setReady(year: number, email: string, ready: boolean): Promise<boolean>;
   /** Starts the show if everyone is ready at that moment. False when they aren't. */
   reveal(year: number, everyone: string[]): Promise<boolean>;
@@ -48,16 +49,22 @@ export interface PhotoStorage {
   remove(year: number, id: string): Promise<void>;
 }
 
-export interface Services {
-  year: number;
+/** What everything needs, whichever year it's for. */
+export interface AppServices {
   repo: PhotoRepo;
   reviews: ReviewRepo;
   familyLinks: FamilyLinkRepo;
+  years: YearRepo;
   /** The two people. Both must be ready before the show can start. */
   contributors: string[];
   storage: PhotoStorage;
   /** Town and region, or null when unknown. */
   findPlace(lat: number, lng: number): Promise<string | null>;
+}
+
+/** The same, for one year. Actions only ever touch this year's photos. */
+export interface Services extends AppServices {
+  year: number;
 }
 
 /** A mistake in the request, safe to show. */
@@ -67,6 +74,9 @@ export class BadRequest extends Error {}
 export class NotFound extends Error {}
 
 export class NotRevealed extends Error {}
+
+/** Adding to a show that has already started, without confirming it. */
+export class ShowStarted extends Error {}
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
@@ -106,6 +116,12 @@ function fields(body: unknown): Record<string, unknown> {
 function parseFingerprint(value: unknown): string {
   if (typeof value !== "string" || !value || value.length > 300) throw new BadRequest("fingerprint isn't valid");
   return value;
+}
+
+/** Once the show has started, whatever is added appears in it right away, so the request has to say that's intended. */
+async function checkAdding(s: Services, body: unknown): Promise<void> {
+  if (fields(body).addToStartedShow === true) return;
+  if ((await s.reviews.get(s.year)).revealedAt !== null) throw new ShowStarted(`The ${s.year} show has already started`);
 }
 
 async function toMyPhoto(s: Services, photo: PhotoRecord): Promise<MyPhoto> {
@@ -169,6 +185,7 @@ export async function getShow(s: Services): Promise<ShowResponse> {
 /** Upload addresses for one new photo. */
 export async function presign(s: Services, email: string, body: unknown): Promise<PresignResponse> {
   const fingerprint = parseFingerprint(fields(body).fingerprint);
+  await checkAdding(s, body);
   if (await s.repo.hasFingerprint(s.year, email, fingerprint)) return { duplicate: true };
   const id = crypto.randomUUID();
   const urls = await Promise.all(SIZES.map(async (size) => [size, await s.storage.uploadUrl(s.year, id, size)] as const));
@@ -186,6 +203,7 @@ export async function savePhoto(s: Services, email: string, body: unknown): Prom
   const typedPlace = parsePlace(input.place);
   const location = parseLocation(input.lat, input.lng);
 
+  await checkAdding(s, body);
   const arrived = await Promise.all(SIZES.map((size) => s.storage.exists(s.year, id, size)));
   if (arrived.includes(false)) throw new BadRequest("The photo hasn't finished uploading");
 
@@ -206,6 +224,7 @@ export async function savePhoto(s: Services, email: string, body: unknown): Prom
 
 /** Where to send a Live Photo's clip. The photo it belongs to is found by its fingerprint. */
 export async function presignClip(s: Services, email: string, body: unknown): Promise<ClipPresignResponse> {
+  await checkAdding(s, body);
   const photo = await s.repo.findByFingerprint(s.year, email, parseFingerprint(fields(body).fingerprint));
   if (!photo) return { status: "no-photo" };
   if (photo.hasClip) return { status: "attached" };
@@ -214,6 +233,7 @@ export async function presignClip(s: Services, email: string, body: unknown): Pr
 
 /** Attaches a clip once its file has arrived. */
 export async function saveClip(s: Services, email: string, body: unknown): Promise<MyPhoto> {
+  await checkAdding(s, body);
   const photo = await s.repo.findByFingerprint(s.year, email, parseFingerprint(fields(body).fingerprint));
   if (!photo) throw new NotFound("Photo not found");
   if (!(await s.storage.exists(s.year, photo._id, "clip"))) throw new BadRequest("The clip hasn't finished uploading");
