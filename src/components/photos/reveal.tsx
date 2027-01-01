@@ -89,6 +89,10 @@ export function Reveal({ authBaseUrl, year, status, myCount, uploading, onStatus
             I&apos;m not ready yet
           </button>
         )}
+        {!revealed && myCount > 0 && (
+          // A full page load, for the same reason.
+          <a href={`/${year}/preview`} className={`${secondary} grid place-items-center`}>Preview my photos</a>
+        )}
       </div>
       {!revealed && meReady && !otherReady && <p className="text-muted">You&apos;re ready. Waiting for the other person.</p>}
       {!revealed && !meReady && <p className="text-sm text-muted">Nothing is revealed until you&apos;re both ready and one of you starts the show.</p>}
