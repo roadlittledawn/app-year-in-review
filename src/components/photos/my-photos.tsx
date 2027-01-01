@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/auth/client";
 import type { MyPhoto, ReviewResponse, ReviewStatus } from "@/lib/photos/types";
 import { sortSlides } from "@/lib/show/slides";
+import { FamilyLinks } from "./family-links";
 import { PhotoEditor } from "./photo-editor";
 import { Reveal } from "./reveal";
 import { Uploader } from "./uploader";
@@ -84,6 +85,8 @@ export function MyPhotos({ authBaseUrl }: { authBaseUrl: string }) {
   return (
     <div className="flex flex-col gap-10">
       <Reveal authBaseUrl={authBaseUrl} status={review} myCount={photos.length} uploading={busy} onStatus={onStatus} />
+      {/* The key makes it look again once the show starts. */}
+      <FamilyLinks key={String(review.revealed)} authBaseUrl={authBaseUrl} />
       <Uploader uploads={uploads} leftOut={leftOut} busy={busy} onAdd={add} onRetry={retry} />
       <section aria-label="My photos">
         <h2 className="text-2xl font-semibold">My photos ({photos.length})</h2>

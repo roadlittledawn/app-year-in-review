@@ -26,7 +26,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Change: add an optional limit to the slide loader: download about 15 photos ahead and release ones far behind. Only the guest show uses it.
   - Verify: loader tests: stays within the limit, moves along with the show, reloads a released photo when going back, and changes nothing when no limit is set. Manual: play a test show on the iPhone, skip ahead and back, and change the order
 
-- [ ] **5. feat(family): add link controls to the home page**
+- [x] **5. feat(family): add link controls to the home page**
   - Covers: R1, R2, R3, R4, R5
   - Change: add the "Family link" section, with a row for each revealed year: create, copy, replace and turn off. Replace and turn off ask for confirmation. It's hidden when no year is revealed.
   - Verify: manual: create a link, copy it, reload and see it again; replace it and check the old one stops working; turn it off and check the message; confirm the section is absent before a reveal
