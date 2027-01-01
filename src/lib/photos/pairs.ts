@@ -1,7 +1,10 @@
-/** "IMG_0007.JPG" and "IMG_0007.mp4" are two halves of the same Live Photo. */
+/** "IMG_0007.HEIC" and "IMG_0007.mov" are two halves of the same Live Photo. */
 export const baseName = (file: { name: string }) => file.name.replace(/\.[^.]*$/, "").toLowerCase();
 
-export const isClip = (file: { type: string }) => file.type === "video/mp4";
+export const isMp4 = (file: { type: string }) => file.type === "video/mp4";
+
+/** Apple Photos exports clips as MOV. */
+export const isClip = (file: { name: string; type: string }) => isMp4(file) || file.type === "video/quicktime" || /\.mov$/i.test(file.name);
 
 /** Includes HEIC, which Safari can open. A browser that can't will say so for that photo. */
 const isPhoto = (file: { name: string; type: string }) => file.type.startsWith("image/") || /\.hei[cf]$/i.test(file.name);
@@ -11,13 +14,15 @@ export interface Selection<F> {
   items: { photo: F; clip: F | null }[];
   /** Clips with no photo of the same name. */
   unmatched: F[];
-  /** Files this app can't take, such as Apple's original .mov clips. */
+  /** Files this app can't take. */
   unsupported: F[];
 }
 
 /** Sorts a mixed selection into photos and their clips. Nothing is dropped without being listed. */
 export function pairFiles<F extends { name: string; type: string }>(files: F[]): Selection<F> {
-  const clips = new Map(files.filter(isClip).map((file) => [baseName(file), file]));
+  // MP4s last, so they replace a MOV of the same name: it's the same clip, already converted.
+  const inOrder = files.filter(isClip).sort((a, b) => Number(isMp4(a)) - Number(isMp4(b)));
+  const clips = new Map(inOrder.map((file) => [baseName(file), file]));
   const items = files.filter(isPhoto).map((photo) => ({ photo, clip: clips.get(baseName(photo)) ?? null }));
   const names = new Set(items.map(({ photo }) => baseName(photo)));
   return {

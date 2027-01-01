@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkYears } from "./other-years";
 
-const file = (name: string, takenAt: string | null = null) => ({ name, type: name.endsWith("mp4") ? "video/mp4" : "image/jpeg", takenAt });
+const file = (name: string, takenAt: string | null = null) => ({ name, type: name.endsWith("mp4") ? "video/mp4" : name.endsWith("mov") ? "video/quicktime" : "image/jpeg", takenAt });
 type TestFile = ReturnType<typeof file>;
 const check = (files: TestFile[], year = 2027) => checkYears(files, year, async (photo) => photo.takenAt);
 const names = (files: TestFile[]) => files.map((f) => f.name);
@@ -28,6 +28,11 @@ describe("checkYears", () => {
   it("keeps a clip that another photo still needs", async () => {
     const result = await check([file("a.jpg", "2026-05-05T05:05:05"), file("a.png", "2027-05-05T05:05:05"), file("a.mp4")]);
     expect(names(result.withoutOthers)).toEqual(["a.png", "a.mp4"]);
+  });
+
+  it("leaves out both copies of a clip", async () => {
+    const result = await check([file("a.jpg", "2026-05-05T05:05:05"), file("a.mov"), file("a.mp4"), file("b.jpg"), file("b.mov")]);
+    expect(names(result.withoutOthers)).toEqual(["b.jpg", "b.mov"]);
   });
 
   it("finds nothing when every photo fits, or can't be read", async () => {

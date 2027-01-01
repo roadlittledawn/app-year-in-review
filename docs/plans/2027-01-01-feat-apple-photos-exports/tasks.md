@@ -19,7 +19,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Change: add `npm run dev:https` and a README note. The certificate stays out of git. Add the https address to the bucket's CORS rules. That bucket also holds the real photos, so the exact change is shown for approval first.
   - Verify: manual: sign in at the https address in Safari and add a JPEG
 
-- [ ] **2. feat(photos): convert Live Photo clips in the browser**
+- [x] **2. feat(photos): convert Live Photo clips in the browser**
   - Covers: R3, R5, R6, R7, N1, N3, N4
   - Change: accept MOV on a computer, pair it by name, and convert each clip before sending it
   - Verify: unit tests for pairing, including a MOV and an MP4 of the same name. Run real clips through the same conversion code in Safari and Chrome, including upside-down ones, which the first test didn't cover, and an MP4 with location data. Check length, direction, sound and tags with ffprobe. Manual: add several Live Photos and play them in the preview

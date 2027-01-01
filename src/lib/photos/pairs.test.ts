@@ -12,18 +12,22 @@ describe("pairFiles", () => {
       file("img_1.mp4", "video/mp4"),
       file("IMG_9.mp4", "video/mp4"),
       file("IMG_2.mov", "video/quicktime"),
+      file("IMG_3.MOV", ""),
+      file("img_1.mov", "video/quicktime"),
+      file("IMG_8.mov", "video/quicktime"),
+      file("notes.pdf", "application/pdf"),
       file("IMG_3.HEIC", "image/heic"),
       file("IMG_4.heic", ""),
       file(".DS_Store", ""),
     ]);
     expect(items.map(({ photo, clip }) => [photo.name, clip?.name ?? null])).toEqual([
       ["IMG_1.JPG", "img_1.mp4"],
-      ["IMG_2.png", null],
-      ["IMG_3.HEIC", null],
+      ["IMG_2.png", "IMG_2.mov"],
+      ["IMG_3.HEIC", "IMG_3.MOV"],
       ["IMG_4.heic", null],
     ]);
-    expect(names(unmatched)).toEqual(["IMG_9.mp4"]);
-    expect(names(unsupported)).toEqual(["IMG_2.mov"]);
+    expect(names(unmatched)).toEqual(["IMG_9.mp4", "IMG_8.mov"]);
+    expect(names(unsupported)).toEqual(["notes.pdf"]);
   });
 });
 

@@ -67,7 +67,7 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
         id="add-photos"
         className="peer sr-only"
         // Asking for JPEG makes an iPhone convert its HEIC photos before handing them over.
-        accept={takesClips ? `${PHOTOS},video/mp4,video/quicktime` : PHOTOS}
+        accept={takesClips ? `${PHOTOS},video/mp4,video/quicktime,.mov` : PHOTOS}
         multiple
         disabled={checking}
         onChange={(event) => {
@@ -87,14 +87,14 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
         <>
           <progress className="h-2 w-full appearance-none overflow-hidden rounded-full bg-panel [&::-moz-progress-bar]:bg-gold [&::-webkit-progress-bar]:bg-panel [&::-webkit-progress-value]:bg-gold" value={finished} max={uploads.length} aria-label="Upload progress" />
           <p role="status" className="text-sm text-muted">
-            {busy ? `${finished} of ${uploads.length} finished. Keep this page open.` : summary(uploads)}
+            {busy ? `${finished} of ${uploads.length} finished. Keep this page open and in view: it slows down in the background.` : summary(uploads)}
           </p>
         </>
       )}
 
       {uploads.length === 0 && takesClips && (
         <p className="text-sm text-muted">
-          For Live Photos, choose the photos and their MP4 clips together. Choosing a folder again adds only what&apos;s missing.
+          For Live Photos, choose the photos and their MOV or MP4 clips together. Choosing a folder again adds only what&apos;s missing.
         </p>
       )}
 
@@ -108,7 +108,7 @@ export function Uploader({ year, started, uploads, leftOut, busy, onAdd, onRetry
           )}
           {unsupported.length > 0 && (
             <p>
-              Left out {count(unsupported.length, "file")} this app can&apos;t use. Live Photo clips must be MP4:{" "}
+              Left out {count(unsupported.length, "file")} this app can&apos;t use:{" "}
               <span className="break-words text-muted">{unsupported.join(", ")}</span>
             </p>
           )}

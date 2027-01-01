@@ -1,4 +1,4 @@
-import { pairFiles } from "./pairs";
+import { baseName, isClip, pairFiles } from "./pairs";
 
 /** A choice of files, and which of its photos weren't taken in the year they're being added to. */
 export interface YearCheck<F> {
@@ -30,19 +30,15 @@ export async function checkYears<F extends { name: string; type: string }>(
   };
   await Promise.all(Array.from({ length: 8 }, reader));
 
-  const left = new Set<F>();
-  const kept = new Set<F>();
-  for (const { photo, clip } of items) {
-    const group = others.has(photo) ? left : kept;
-    group.add(photo);
-    if (clip) group.add(clip);
-  }
+  const kept = items.filter(({ photo }) => !others.has(photo)).map(({ photo }) => photo);
+  const names = (photos: Iterable<F>) => new Set([...photos].map(baseName));
+  const [leftNames, keptNames] = [names(others.keys()), names(kept)];
   return {
     files,
     photoCount: items.length,
     otherCount: others.size,
     otherYears: [...new Set(others.values())].sort((a, b) => a - b),
-    // Two photos can share a clip. It stays if either of them does.
-    withoutOthers: files.filter((file) => kept.has(file) || !left.has(file)),
+    // A clip goes with its photo. Two photos can share one, and it stays if either of them does.
+    withoutOthers: files.filter((file) => !others.has(file) && !(isClip(file) && leftNames.has(baseName(file)) && !keptNames.has(baseName(file)))),
   };
 }
