@@ -5,7 +5,7 @@ import { Player } from "@/components/show/player";
 import { SettingsPanel } from "@/components/show/settings-panel";
 import { useSettings } from "@/components/show/use-settings";
 import type { Size } from "@/lib/show/loader";
-import { baseName, isClip } from "@/lib/photos/pairs";
+import { baseName, isMp4 } from "@/lib/photos/pairs";
 import { readMetadata } from "@/lib/show/metadata";
 import type { Slide } from "@/lib/show/slides";
 
@@ -57,7 +57,7 @@ export function LocalShow() {
   const choose = async (list: FileList | null) => {
     const chosen = [...(list ?? [])];
     const files = chosen.filter((file) => file.type.startsWith("image/"));
-    const movies = new Map(chosen.filter(isClip).map((file) => [baseName(file), file]));
+    const movies = new Map(chosen.filter(isMp4).map((file) => [baseName(file), file]));
     if (files.length === 0) return;
     setReading({ done: 0, total: files.length });
     setShow(await openFiles(files, movies, (done) => setReading({ done, total: files.length })));
