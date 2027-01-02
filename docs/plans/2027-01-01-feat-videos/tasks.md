@@ -6,7 +6,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
 
 ## Tasks
 
-- [ ] **1. feat(videos): convert part of a video with the right colors**
+- [x] **1. feat(videos): convert part of a video with the right colors**
   - Covers: N1, N3, N5, N6
   - Change: a function that cuts and converts a chosen part, and makes its still. Settle Safari's color and sound questions.
   - Verify: run it on all five samples in Safari and Chrome. Compare colors with macOS's own conversion, and check length, direction, sound and location data. Test sound starting by itself after one click. **Stop and agree on the fallback if Safari's colors can't be fixed.**

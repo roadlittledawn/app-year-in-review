@@ -18,7 +18,10 @@ Four of five sample videos are 4K HDR (HLG, 10-bit) at 60 frames a second. Cutti
 | Converting 30 seconds | 5–6 seconds | 16–46 seconds |
 | Color, against macOS's own conversion | Close | Washed out |
 
-Only one video's color was compared, so task 1 checks more.
+Task 1 settled both open questions:
+
+- **Color:** Safari labels HDR frames as ordinary video. Putting the right label back fixes it, and all four HDR samples then match Chrome's. A 30-second cut takes about 21 seconds.
+- **Sound:** after one click, videos started later play with sound in Safari and Chrome, with a new element for each.
 
 ## Data
 
@@ -62,7 +65,7 @@ Three optional fields on `photos`. No migration: a record without `kind` is a ph
 
 - A video slide moves on when the video ends, not on the timer. If it stalls for several seconds, the slide falls back to its still (R17).
 - The still appears first and the video starts over it, as Live Photos do now.
-- **Sound:** browsers can refuse sound that doesn't start from a click. Safari is strict about this. Pressing **Start slideshow** should unlock it, perhaps by reusing one video element for the whole show. If sound is refused, the video plays silently with a **Turn on sound** button.
+- **Sound:** browsers can refuse sound that doesn't start from a click. Pressing **Start slideshow** unlocks it. If sound is refused, the video plays silently with a **Turn on sound** button.
 - In Ken Burns, videos aren't zoomed or panned.
 
 ## Risks
