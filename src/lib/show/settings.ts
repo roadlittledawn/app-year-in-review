@@ -11,6 +11,8 @@ export interface ShowSettings {
   places: boolean;
   /** Play the moving part of Live Photos. */
   live: boolean;
+  /** Play videos with their sound. Live Photos are always silent. */
+  sound: boolean;
 }
 
 export const MIN_SECONDS = 3;
@@ -22,6 +24,7 @@ export const DEFAULT_SETTINGS: ShowSettings = {
   captions: true,
   places: true,
   live: true,
+  sound: true,
 };
 
 /** Reads saved settings, replacing anything missing or invalid with its default. */
@@ -44,5 +47,6 @@ export function parseSettings(json: string | null): ShowSettings {
     captions: typeof saved.captions === "boolean" ? saved.captions : d.captions,
     places: typeof saved.places === "boolean" ? saved.places : d.places,
     live: typeof saved.live === "boolean" ? saved.live : d.live,
+    sound: typeof saved.sound === "boolean" ? saved.sound : d.sound,
   };
 }

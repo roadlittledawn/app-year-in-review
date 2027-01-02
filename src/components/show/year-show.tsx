@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ShowScreen } from "@/components/show/show-screen";
 import { api } from "@/lib/auth/client";
-import type { ShowResponse } from "@/lib/photos/types";
+import type { ShowResponse, ShowSlide } from "@/lib/photos/types";
+import { countItems } from "@/lib/photos/wording";
 
 interface Props {
   authBaseUrl: string;
@@ -13,10 +14,10 @@ interface Props {
   preview?: boolean;
 }
 
-function describe(count: number, preview: boolean): string {
-  const photos = `${count} ${count === 1 ? "photo" : "photos"}`;
+function describe(slides: ShowSlide[], preview: boolean): string {
+  const photos = countItems(slides.map(({ videoSeconds }) => ({ video: videoSeconds })));
   if (!preview) return `${photos}, from both of you.`;
-  if (count === 0) return "There's nothing to preview yet. Add some photos first.";
+  if (slides.length === 0) return "There's nothing to preview yet. Add some photos first.";
   return `This is a preview with only your ${photos}. Nothing has been revealed, and the show hasn't started.`;
 }
 
@@ -34,7 +35,7 @@ export function YearShow({ authBaseUrl, year, preview = false }: Props) {
     <ShowScreen
       title={preview ? `Your ${year} preview` : `${year} in Review`}
       slides={show?.slides}
-      message={error ? `${error}.` : show ? describe(show.slides.length, preview) : `Getting the ${preview ? "preview" : "show"} ready…`}
+      message={error ? `${error}.` : show ? describe(show.slides, preview) : `Getting the ${preview ? "preview" : "show"} ready…`}
       error={error !== null}
       footer={<Link href={`/${year}`} className="underline hover:text-paper">Back to my photos</Link>}
     />

@@ -21,7 +21,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Change: recognize videos, read their details, upload them, and show them in the grid and editor. Until task 5 adds the trimmer, short videos are added whole and longer ones are reported.
   - Verify: unit tests for telling videos from Live Photo clips, and for dates and places. Manual: add the short samples, check their details, and play them in the editor
 
-- [ ] **4. feat(show): play videos with sound**
+- [x] **4. feat(show): play videos with sound**
   - Covers: R13, R14, R15, R16, R17
   - Verify: unit tests for when a video slide moves on. Manual: play the preview with videos between photos, in Safari and Chrome: sound, pause, back, next, both themes, and the sound switch
 

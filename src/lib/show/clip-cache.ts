@@ -1,6 +1,20 @@
+import type { Slide } from "./slides";
+
+const LIVE_AHEAD = 2;
+/** Videos are larger, so they start downloading sooner. */
+const VIDEOS_AHEAD = 5;
+
+/** Which clips to have ready at this position. The one before stays too: it may still be fading out. */
+export function clipsToKeep(slides: readonly Slide[], position: number, live: boolean): string[] {
+  return slides
+    .slice(Math.max(0, position - 1), position + 1 + VIDEOS_AHEAD)
+    .filter((slide) => slide.videoSeconds || (live && slides.indexOf(slide) <= position + LIVE_AHEAD))
+    .map((slide) => slide.id);
+}
+
 export interface ClipCacheOptions<T> {
   fetchClip: (id: string, signal: AbortSignal) => Promise<Blob | null>;
-  open: (blob: Blob) => Promise<T>;
+  open: (blob: Blob, id: string) => Promise<T>;
   release: (clip: T) => void;
 }
 
@@ -34,7 +48,7 @@ export class ClipCache<T> {
   private async load(id: string): Promise<T | null> {
     try {
       const blob = await this.o.fetchClip(id, this.abort.signal);
-      return blob ? await this.o.open(blob) : null;
+      return blob ? await this.o.open(blob, id) : null;
     } catch {
       return null;
     }
