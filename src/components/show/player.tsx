@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createClip, fitsPhoto, type Clip } from "@/lib/show/clip";
-import { ClipCache } from "@/lib/show/clip-cache";
+import { ClipCache, clipsToKeep } from "@/lib/show/clip-cache";
 import { SlideLoader, type LoaderOptions } from "@/lib/show/loader";
 import type { ShowSettings } from "@/lib/show/settings";
 import { sortSlides, type Slide } from "@/lib/show/slides";
+import { watchVideo } from "@/lib/show/watch-video";
 import { SettingsPanel } from "./settings-panel";
 import { Theme, type Frame } from "./themes";
 
@@ -14,11 +15,13 @@ const FADE_MS = 1200;
 const HIDE_CONTROLS_MS = 3000;
 /** A clip that isn't ready by then is left out, so it never holds up the show. */
 const CLIP_WAIT_MS = 400;
+/** A video is the slide itself, so it's worth waiting for a little. After that its still is shown instead. */
+const VIDEO_WAIT_MS = 4000;
 
 interface Props {
   slides: Slide[];
   fetchBlob: LoaderOptions<HTMLImageElement>["fetchBlob"];
-  /** The moving part of a Live Photo, or null when there isn't one. */
+  /** A video, or the moving part of a Live Photo. Null when there isn't one. */
   fetchClip: (id: string, signal: AbortSignal) => Promise<Blob | null>;
   settings: ShowSettings;
   onSettings: (change: Partial<ShowSettings>) => void;
@@ -51,6 +54,7 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
   const loader = useRef<SlideLoader<HTMLImageElement> | null>(null);
   const clips = useRef<ClipCache<Clip> | null>(null);
   const live = useRef(settings.live);
+  const sound = useRef(settings.sound);
   const orderedRef = useRef(ordered);
   const turn = useRef(0);
   const frameKey = useRef(0);
@@ -62,6 +66,9 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(true);
   const [ended, setEnded] = useState(false);
+  /** The frame whose video couldn't play to its end. Its still is shown instead, for the usual time. */
+  const [failedKey, setFailedKey] = useState<number | null>(null);
+  const [soundRefused, setSoundRefused] = useState(false);
   const [panel, setPanel] = useState(false);
   const [controls, setControls] = useState(true);
 
@@ -76,11 +83,10 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
     const list = orderedRef.current;
     const myTurn = ++turn.current;
     for (let i = target; i >= 0 && i < list.length; i += direction) {
-      const { id } = list[i];
+      const { id, videoSeconds } = list[i];
       const asked = performance.now();
       loader.current?.focus(id);
-      // The one before stays too: it may still be fading out.
-      if (live.current) clips.current?.keep(list.slice(Math.max(0, i - 1), i + 3).map((slide) => slide.id));
+      clips.current?.keep(clipsToKeep(list, i, live.current));
       const image = (await loader.current?.ready(id)) ?? null;
       if (myTurn !== turn.current) return;
       if (!image) continue;
@@ -88,14 +94,18 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
       if (myTurn !== turn.current) return;
       const waited = performance.now() - asked;
       if (frameKey.current > 0) setSlowest((most) => Math.max(most, waited));
-      const clip = live.current ? ((await clips.current?.ready(id, CLIP_WAIT_MS)) ?? null) : null;
+      const wanted = videoSeconds || live.current;
+      const found = wanted ? ((await clips.current?.ready(id, videoSeconds ? VIDEO_WAIT_MS : CLIP_WAIT_MS)) ?? null) : null;
       if (myTurn !== turn.current) return;
+      const clip = found && (videoSeconds || fitsPhoto(found, image)) ? found : null;
+      // Before it plays: Safari pauses a video that gets its sound back partway.
+      if (videoSeconds) clip?.setMuted(!sound.current);
       const key = ++frameKey.current;
       setEnded(false);
       setCurrentId(id);
       setFrames((old) => [
         ...old.filter((f) => !f.leaving && f.image !== image).map((f) => ({ ...f, leaving: true })),
-        { key, slideId: id, image, clip: clip && fitsPhoto(clip, image) ? clip : null, leaving: false },
+        { key, slideId: id, image, clip, isVideo: !!videoSeconds && clip !== null, leaving: false },
       ]);
       return;
     }
@@ -108,9 +118,14 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
       { fetchBlob, decode, release: () => {}, ...(downloadAhead !== undefined && { downloadAhead }) },
     );
     loader.current = created;
-    const createdClips = new ClipCache<Clip>({ fetchClip, open: createClip, release: (clip) => clip.release() });
+    const createdClips = new ClipCache<Clip>({
+      fetchClip,
+      open: (blob, id) =>
+        createClip(blob, { isVideo: orderedRef.current.some((slide) => slide.id === id && slide.videoSeconds), onSoundRefused: () => setSoundRefused(true) }),
+      release: (clip) => clip.release(),
+    });
     clips.current = createdClips;
-    if (live.current) createdClips.keep(orderedRef.current.slice(0, 3).map((slide) => slide.id));
+    createdClips.keep(clipsToKeep(orderedRef.current, 0, live.current));
     const stop = created.onChange(() => setDownloaded(created.stats.downloaded));
     created.start();
     return () => {
@@ -140,13 +155,35 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
     return () => clearTimeout(timer);
   }, [downloaded, needed, show, started]);
 
-  const topKey = frames.at(-1)?.key;
+  const top = frames.at(-1);
+  const topKey = top?.key;
+  const video = top?.isVideo && top.key !== failedKey ? top.clip : null;
 
   useEffect(() => {
-    if (!playing || ended || index < 0) return;
+    if (!playing || ended || index < 0 || video) return;
     const timer = setTimeout(() => void show(index + 1, 1), seconds * 1000);
     return () => clearTimeout(timer);
-  }, [playing, ended, index, seconds, show, topKey]);
+  }, [playing, ended, index, seconds, show, topKey, video]);
+
+  // A video moves on when it ends, whatever the time per photo.
+  useEffect(() => {
+    if (!playing || ended || index < 0 || !video || topKey === undefined) return;
+    return watchVideo(video.element, {
+      onEnd: () => void show(index + 1, 1),
+      onFail: () => {
+        video.hide();
+        setFailedKey(topKey);
+      },
+    });
+  }, [playing, ended, index, show, topKey, video]);
+
+  useEffect(() => {
+    sound.current = settings.sound;
+    video?.setMuted(!settings.sound);
+    // Only when the setting changes. Each video is set before it starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.sound]);
+
 
   // Take the old photo off the page once it has faded.
   useEffect(() => {
@@ -230,7 +267,7 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
     return () => clearTimeout(timer);
   }, [controls]);
 
-  const visible = controls || panel || !playing;
+  const visible = controls || panel || !playing || (soundRefused && video !== null && settings.sound);
   const caption = settings.captions ? current?.caption : null;
   const place = settings.places ? current?.place : null;
   const button = "min-h-11 min-w-11 rounded-lg px-4 hover:bg-white/15";
@@ -293,14 +330,26 @@ export function Player({ slides, fetchBlob, fetchClip, settings, onSettings, onE
           <span className="px-3 text-sm tabular-nums text-muted">
             {Math.max(0, index + 1)} / {ordered.length}
           </span>
-          <button type="button" className={button} onClick={back} aria-label="Previous photo">←</button>
+          <button type="button" className={button} onClick={back} aria-label="Previous">←</button>
           <button type="button" className={button} onClick={togglePlay}>{playing && !ended ? "Pause" : "Play"}</button>
-          <button type="button" className={button} onClick={next} aria-label="Next photo">→</button>
+          <button type="button" className={button} onClick={next} aria-label="Next">→</button>
           <button type="button" className={button} onClick={() => setPanel(!panel)} aria-expanded={panel}>Settings</button>
           {/* iPhones can't show a web page full screen. */}
           {document.fullscreenEnabled && <button type="button" className={button} onClick={toggleFullscreen}>Full screen</button>}
           <button type="button" className={button} onClick={exit}>Exit</button>
         </div>
+        {soundRefused && video && settings.sound && (
+          <button
+            type="button"
+            className="min-h-11 rounded-lg bg-gold px-5 text-night"
+            onClick={() => {
+              video.setMuted(false);
+              setSoundRefused(false);
+            }}
+          >
+            Turn on sound
+          </button>
+        )}
         {panel && (
           <section aria-label="Slideshow settings" className="w-96 max-w-[calc(100vw-2.5rem)] rounded-xl bg-night/95 p-5">
             <SettingsPanel settings={settings} onChange={onSettings} />

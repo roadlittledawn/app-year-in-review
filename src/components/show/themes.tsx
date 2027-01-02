@@ -9,8 +9,10 @@ export interface Frame {
   key: number;
   slideId: string;
   image: HTMLImageElement;
-  /** The moving part of a Live Photo. Plays once over the still, then fades to it. */
+  /** The moving part of a Live Photo, which plays once over the still and fades to it, or a whole video. */
   clip: Clip | null;
+  /** Its clip is a video, which shouldn't be zoomed or moved around. */
+  isVideo: boolean;
   leaving: boolean;
 }
 
@@ -44,12 +46,16 @@ function Photo(props: { frame: Frame; playing: boolean; className: string; style
 
 const layer = (frame: Frame) => `absolute inset-0 ${frame.leaving ? "show-fade-out" : "show-fade-in"}`;
 
-function Classic({ frames, playing }: ThemeProps) {
-  return frames.map((frame) => (
-    <div key={frame.key} className={layer(frame)}>
+function Whole({ frame, playing }: { frame: Frame; playing: boolean }) {
+  return (
+    <div className={layer(frame)}>
       <Photo frame={frame} playing={playing} className="absolute inset-0 object-contain" />
     </div>
-  ));
+  );
+}
+
+function Classic({ frames, playing }: ThemeProps) {
+  return frames.map((frame) => <Whole key={frame.key} frame={frame} playing={playing} />);
 }
 
 const DRIFTS = [
@@ -61,6 +67,7 @@ const DRIFTS = [
 
 function KenBurns({ frames, seconds, playing }: ThemeProps) {
   return frames.map((frame) => {
+    if (frame.isVideo) return <Whole key={frame.key} frame={frame} playing={playing} />;
     const { naturalWidth: w, naturalHeight: h } = frame.image;
     const screen = window.innerWidth / window.innerHeight;
     const shape = w / h;

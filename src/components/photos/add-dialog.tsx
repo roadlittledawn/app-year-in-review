@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { applyAnswers, type Choice } from "@/lib/photos/choice";
+import type { Item } from "@/lib/photos/pairs";
+import { countItems } from "@/lib/photos/wording";
 
 interface Props {
   year: number;
@@ -9,7 +11,7 @@ interface Props {
   started: boolean;
   /** Null when trying failed uploads again: those questions have been answered. */
   choice: Choice<File> | null;
-  onAdd: (files: File[]) => void;
+  onAdd: (items: Item<File>[]) => void;
   onClose: () => void;
 }
 
@@ -24,7 +26,7 @@ export function AddDialog({ year, started, choice, onAdd, onClose }: Props) {
   const similar = choice?.similar.size ?? 0;
   const others = choice?.others.size ?? 0;
   const [skipSimilar, setSkipSimilar] = useState(true);
-  // When every photo is from another year, leaving them all out is unlikely to be the plan.
+  // When everything is from another year, leaving them all out is unlikely to be the plan.
   const [skipOthers, setSkipOthers] = useState(others < (choice?.fresh.size ?? 0));
 
   const result = choice && applyAnswers(choice, { skipSimilar, skipOthers });
@@ -49,7 +51,7 @@ export function AddDialog({ year, started, choice, onAdd, onClose }: Props) {
               <input type="checkbox" checked={skipSimilar} onChange={(event) => setSkipSimilar(event.target.checked)} className={box} />
               <span>
                 Skip {similar} that {similar === 1 ? "looks" : "look"} already added
-                <span className="block text-sm text-muted">Same date and time as {similar === 1 ? "a photo" : "photos"} you&apos;ve added to {year}.</span>
+                <span className="block text-sm text-muted">Same date and time as {similar === 1 ? "something" : "ones"} you&apos;ve added to {year}.</span>
               </span>
             </label>
           )}
@@ -64,14 +66,14 @@ export function AddDialog({ year, started, choice, onAdd, onClose }: Props) {
       <div className="mt-6 flex flex-wrap gap-3">
         <button
           type="button"
-          disabled={result?.count === 0}
+          disabled={result?.added.length === 0}
           onClick={() => {
-            onAdd(result?.files ?? []);
+            onAdd(result?.items ?? []);
             dialog.current?.close();
           }}
           className="min-h-11 rounded-lg bg-gold px-5 font-medium text-night disabled:opacity-40"
         >
-          {result ? `Add ${result.count} ${result.count === 1 ? "photo" : "photos"}` : `Add to ${year}`}
+          {result ? `Add ${countItems(result.added)}` : `Add to ${year}`}
         </button>
         <button type="button" onClick={() => dialog.current?.close()} className="min-h-11 rounded-lg border border-white/30 px-5 hover:border-gold">
           Cancel

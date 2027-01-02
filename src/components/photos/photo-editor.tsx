@@ -3,19 +3,25 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/auth/client";
 import type { MyPhoto } from "@/lib/photos/types";
+import { TrimAgain } from "./trim-again";
 
 interface Props {
   photo: MyPhoto;
   authBaseUrl: string;
   year: number;
   onSaved: (photo: MyPhoto) => void;
+  /** Its files have changed, and this stays open to show them. */
+  onTrimmed: (photo: MyPhoto) => void;
   onDeleted: (id: string) => void;
   onClose: () => void;
 }
 
 const field = "mt-1 block min-h-11 w-full rounded-lg border border-white/20 bg-night px-3 py-2";
 
-export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onClose }: Props) {
+export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onTrimmed, onDeleted, onClose }: Props) {
+  const isVideo = photo.videoSeconds !== null;
+  const [trimming, setTrimming] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -53,7 +59,7 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
           takenAt: date ? (date.length === 16 ? `${date}:00` : date.slice(0, 19)) : null,
           caption: form.get("caption"),
           place: form.get("place"),
-          ...(photo.hasClip && { playClip: form.has("playClip") }),
+          ...(photo.hasClip && !isVideo && { playClip: form.has("playClip") }),
         },
         "PATCH",
       );
@@ -67,16 +73,31 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
     });
 
   return (
+    <>
     <dialog
       ref={dialog}
       tabIndex={-1}
       onClose={onClose}
-      aria-label="Edit photo"
+      aria-label={isVideo ? "Edit video" : "Edit photo"}
       className="m-auto w-[min(42rem,calc(100vw-2rem))] overflow-x-hidden overscroll-contain rounded-2xl outline-none! bg-panel p-5 text-paper backdrop:bg-black/70 sm:p-6"
     >
       <div className="relative mx-auto w-fit">
-        {/* eslint-disable-next-line @next/next/no-img-element -- already the right size */}
-        <img crossOrigin="anonymous" src={photo.mediumUrl} alt="" className="max-h-[45dvh] rounded-lg object-contain" />
+        {isVideo && photo.clipUrl ? (
+          <video
+            ref={video}
+            crossOrigin="anonymous"
+            src={photo.clipUrl}
+            poster={photo.mediumUrl}
+            controls
+            playsInline
+            preload="metadata"
+            className="max-h-[45dvh] rounded-lg object-contain"
+            onError={() => setError("This video couldn't be played.")}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- already the right size
+          <img crossOrigin="anonymous" src={photo.mediumUrl} alt="" className="max-h-[45dvh] rounded-lg object-contain" />
+        )}
         {previewing && photo.clipUrl && (
           <video
             crossOrigin="anonymous"
@@ -102,7 +123,7 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
         }}
       >
         <label className="text-sm text-muted">
-          Date taken
+          {isVideo ? "Date filmed" : "Date taken"}
           {/* appearance-none: otherwise an iPhone makes this wider than the form, which then slides sideways. */}
           <input type="datetime-local" name="takenAt" step={1} defaultValue={photo.takenAt ?? ""} className={`${field} min-w-0 appearance-none scheme-dark text-base text-paper`} />
         </label>
@@ -114,7 +135,7 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
           Place
           <input name="place" maxLength={200} defaultValue={photo.place ?? ""} className={`${field} text-base text-paper`} />
         </label>
-        {photo.hasClip && (
+        {photo.hasClip && !isVideo && (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex min-h-11 cursor-pointer items-center gap-3">
               <input type="checkbox" name="playClip" defaultChecked={photo.playClip} className="size-5 accent-gold" />
@@ -132,6 +153,14 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
               Preview clip
             </button>
           </div>
+        )}
+        {photo.videoSeconds !== null && photo.videoSeconds > 1 && (
+          <button type="button" disabled={busy} onClick={() => {
+              video.current?.pause();
+              setTrimming(true);
+            }} className="min-h-11 self-start rounded-lg border border-white/30 px-4 hover:border-gold disabled:opacity-50">
+            Trim video
+          </button>
         )}
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         <div className="flex flex-wrap items-center gap-3">
@@ -152,5 +181,18 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
         </div>
       </form>
     </dialog>
+      {trimming && photo.clipUrl && photo.videoSeconds !== null && (
+        <TrimAgain
+          photo={{ ...photo, clipUrl: photo.clipUrl, videoSeconds: photo.videoSeconds }}
+          authBaseUrl={authBaseUrl}
+          year={year}
+          onSaved={(trimmed) => {
+            setTrimming(false);
+            onTrimmed(trimmed);
+          }}
+          onClose={() => setTrimming(false)}
+        />
+      )}
+    </>
   );
 }

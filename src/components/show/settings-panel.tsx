@@ -89,6 +89,7 @@ export function SettingsPanel({ settings, onChange }: Props) {
         <Toggle label="Captions" checked={settings.captions} onChange={(captions) => onChange({ captions })} />
         <Toggle label="Places" checked={settings.places} onChange={(places) => onChange({ places })} />
         <Toggle label="Live Photos" checked={settings.live} onChange={(live) => onChange({ live })} />
+        <Toggle label="Video sound" checked={settings.sound} onChange={(sound) => onChange({ sound })} />
       </div>
     </div>
   );

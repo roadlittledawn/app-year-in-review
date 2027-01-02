@@ -58,7 +58,14 @@ export const mongoPhotoRepo: PhotoRepo = {
   async remove(year, ownerEmail, _id) {
     return (await (await photos()).deleteOne({ _id, year, ownerEmail })).deletedCount === 1;
   },
-  async owns(year, ownerEmail, _id) {
-    return (await (await photos()).countDocuments({ _id, year, ownerEmail }, { limit: 1 })) === 1;
+  async find(year, ownerEmail, _id) {
+    return (await photos()).findOne({ _id, year, ownerEmail });
+  },
+  async setPendingFiles(year, ownerEmail, _id, pendingFileId) {
+    await (await photos()).updateOne({ _id, year, ownerEmail }, { $set: { pendingFileId } });
+  },
+  async usePendingFiles(year, ownerEmail, _id, pendingFileId, videoSeconds) {
+    const change = { $set: { fileId: pendingFileId, videoSeconds }, $unset: { pendingFileId: "" as const } };
+    return (await photos()).findOneAndUpdate({ _id, year, ownerEmail, pendingFileId }, change, { returnDocument: "after" });
   },
 };
