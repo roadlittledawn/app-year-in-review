@@ -1,4 +1,4 @@
-import { BadRequest, playsClip, type AppServices } from "./service";
+import { BadRequest, filesOf, playsClip, type AppServices } from "./service";
 import type { FamilyLink, FamilyLinksResponse, FamilyShow } from "./types";
 
 /** These find a year only once its show has started, so a link can't exist before the reveal. */
@@ -63,8 +63,8 @@ export async function getFamilyShow(s: Pick<AppServices, "familyLinks" | "repo" 
     photos.map(async (photo) => {
       const { _id: id, takenAt, caption, place, videoSeconds } = photo;
       const [medium, clip] = await Promise.all([
-        s.storage.viewUrl(year, id, "medium"),
-        playsClip(photo) ? s.storage.viewUrl(year, id, "clip") : undefined,
+        s.storage.viewUrl(year, filesOf(photo), "medium"),
+        playsClip(photo) ? s.storage.viewUrl(year, filesOf(photo), "clip") : undefined,
       ]);
       return { id, takenAt, caption, place, videoSeconds, urls: { medium, clip } };
     }),

@@ -3,20 +3,25 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/auth/client";
 import type { MyPhoto } from "@/lib/photos/types";
+import { TrimAgain } from "./trim-again";
 
 interface Props {
   photo: MyPhoto;
   authBaseUrl: string;
   year: number;
   onSaved: (photo: MyPhoto) => void;
+  /** Its files have changed, and this stays open to show them. */
+  onTrimmed: (photo: MyPhoto) => void;
   onDeleted: (id: string) => void;
   onClose: () => void;
 }
 
 const field = "mt-1 block min-h-11 w-full rounded-lg border border-white/20 bg-night px-3 py-2";
 
-export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onClose }: Props) {
+export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onTrimmed, onDeleted, onClose }: Props) {
   const isVideo = photo.videoSeconds !== null;
+  const [trimming, setTrimming] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -68,6 +73,7 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
     });
 
   return (
+    <>
     <dialog
       ref={dialog}
       tabIndex={-1}
@@ -78,6 +84,7 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
       <div className="relative mx-auto w-fit">
         {isVideo && photo.clipUrl ? (
           <video
+            ref={video}
             crossOrigin="anonymous"
             src={photo.clipUrl}
             poster={photo.mediumUrl}
@@ -147,6 +154,14 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
             </button>
           </div>
         )}
+        {photo.videoSeconds !== null && photo.videoSeconds > 1 && (
+          <button type="button" disabled={busy} onClick={() => {
+              video.current?.pause();
+              setTrimming(true);
+            }} className="min-h-11 self-start rounded-lg border border-white/30 px-4 hover:border-gold disabled:opacity-50">
+            Trim video
+          </button>
+        )}
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={busy} className="min-h-11 rounded-lg bg-gold px-5 text-night disabled:opacity-50">
@@ -166,5 +181,18 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
         </div>
       </form>
     </dialog>
+      {trimming && photo.clipUrl && photo.videoSeconds !== null && (
+        <TrimAgain
+          photo={{ ...photo, clipUrl: photo.clipUrl, videoSeconds: photo.videoSeconds }}
+          authBaseUrl={authBaseUrl}
+          year={year}
+          onSaved={(trimmed) => {
+            setTrimming(false);
+            onTrimmed(trimmed);
+          }}
+          onClose={() => setTrimming(false)}
+        />
+      )}
+    </>
   );
 }

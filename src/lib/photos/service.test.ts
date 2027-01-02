@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { placeName } from "./place";
-import { BadRequest, checkPhotos, deletePhoto, editPhoto, getPreview, getReview, getShow, NotFound, NotRevealed, presign, presignClip, saveClip, savePhoto, setReady, ShowStarted, startShow, type ReviewState, type Services } from "./service";
+import { BadRequest, checkPhotos, deletePhoto, editPhoto, getPreview, getReview, getShow, NotFound, NotRevealed, presign, presignClip, presignTrim, saveClip, savePhoto, saveTrim, setReady, ShowStarted, startShow, type ReviewState, type Services } from "./service";
 import type { PhotoRecord } from "./types";
 
 const ME = "me@example.com";
@@ -60,7 +60,16 @@ beforeEach(() => {
         saved = saved.filter((p) => !(p._id === id && p.year === year && p.ownerEmail === ownerEmail));
         return saved.length < before;
       },
-      owns: async (year, ownerEmail, id) => saved.some((p) => p._id === id && p.year === year && p.ownerEmail === ownerEmail),
+      find: async (year, ownerEmail, id) => structuredClone(saved.find((p) => p._id === id && p.year === year && p.ownerEmail === ownerEmail) ?? null),
+      setPendingFiles: async (_year, ownerEmail, id, pendingFileId) => {
+        Object.assign(saved.find((p) => p._id === id && p.ownerEmail === ownerEmail) ?? {}, { pendingFileId });
+      },
+      usePendingFiles: async (_year, ownerEmail, id, pendingFileId, videoSeconds) => {
+        const found = saved.find((p) => p._id === id && p.ownerEmail === ownerEmail && p.pendingFileId === pendingFileId);
+        if (!found) return null;
+        delete found.pendingFileId;
+        return Object.assign(found, { fileId: pendingFileId, videoSeconds });
+      },
     },
     storage: {
       uploadUrl: async (year, id, size) => `put:${year}/${id}/${size}`,
@@ -251,6 +260,80 @@ describe("videos", () => {
     await savePhoto(s, ME, photo());
     expect(saved[0]).not.toHaveProperty("videoSeconds");
     expect((await getReview(s, ME)).photos[0].videoSeconds).toBeNull();
+  });
+});
+
+describe("trimming a video that's already here", () => {
+  let id: string;
+  const placeOf = (url: string) => url.split("/")[1];
+  beforeEach(async () => {
+    id = (await savePhoto(s, ME, photo({ fingerprint: "v", videoSeconds: 20 })))!.id;
+  });
+
+  it("switches to the new files, deletes the old ones, and keeps the details", async () => {
+    await editPhoto(s, ME, id, { caption: "Chorus" });
+    const place = placeOf((await presignTrim(s, ME, id)).urls.clip);
+    expect(place).not.toBe(id);
+    expect(removedFiles).toEqual([]);
+    const trimmed = await saveTrim(s, ME, id, { videoSeconds: 6 });
+    expect(trimmed).toMatchObject({ id, videoSeconds: 6, caption: "Chorus", place: "Portland, Oregon", takenAt: "2026-07-04T18:22:10" });
+    expect([trimmed.clipUrl!, trimmed.thumbUrl, trimmed.mediumUrl].map(placeOf)).toEqual([place, place, place]);
+    expect(removedFiles).toEqual([id]);
+    const { urls } = (await getPreview(s, ME)).slides[0];
+    expect([urls.medium, urls.large, urls.clip!].map(placeOf)).toEqual([place, place, place]);
+
+    // Again, and then deleting it: nothing is left behind.
+    const second = placeOf((await presignTrim(s, ME, id)).urls.clip);
+    await saveTrim(s, ME, id, { videoSeconds: 3 });
+    await deletePhoto(s, ME, id);
+    expect(removedFiles).toEqual([id, place, second]);
+  });
+
+  it("changes nothing when the upload doesn't finish", async () => {
+    await expect(saveTrim(s, ME, id, { videoSeconds: 6 })).rejects.toThrow("hasn't finished uploading");
+    const abandoned = placeOf((await presignTrim(s, ME, id)).urls.clip);
+    missing = ["clip"];
+    await expect(saveTrim(s, ME, id, { videoSeconds: 6 })).rejects.toThrow("hasn't finished uploading");
+    expect((await getReview(s, ME)).photos[0]).toMatchObject({ videoSeconds: 20, clipUrl: `get:2026/${id}/clip` });
+    expect(removedFiles).toEqual([]);
+    // Trying again clears away the first try.
+    await presignTrim(s, ME, id);
+    expect(removedFiles).toEqual([abandoned]);
+  });
+
+  it("still succeeds when the old files can't be deleted", async () => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    await presignTrim(s, ME, id);
+    s.storage.remove = async () => Promise.reject(new Error("offline"));
+    expect(await saveTrim(s, ME, id, { videoSeconds: 6 })).toMatchObject({ videoSeconds: 6 });
+  });
+
+  it("only makes a video shorter", async () => {
+    await presignTrim(s, ME, id);
+    for (const videoSeconds of [20, 25, 31, 0, -1, null, undefined, "6"]) {
+      await expect(saveTrim(s, ME, id, { videoSeconds })).rejects.toBeInstanceOf(BadRequest);
+    }
+    expect(saved[0].videoSeconds).toBe(20);
+  });
+
+  it("is only for videos, and only their owner's", async () => {
+    for (const email of [OTHER, "nobody@example.com"]) {
+      await expect(presignTrim(s, email, id)).rejects.toBeInstanceOf(NotFound);
+      await expect(saveTrim(s, email, id, { videoSeconds: 6 })).rejects.toBeInstanceOf(NotFound);
+    }
+    const still = (await savePhoto(s, ME, photo()))!;
+    await expect(presignTrim(s, ME, still.id)).rejects.toThrow("Only videos");
+    // Where the files go is never up to the request.
+    await presignTrim(s, ME, id);
+    await saveTrim(s, ME, id, { videoSeconds: 6, fileId: still.id, pendingFileId: still.id });
+    expect(saved[0].fileId).not.toBe(still.id);
+  });
+
+  it("works after the reveal, and still counts as the same file", async () => {
+    state = { ready: [ME, OTHER], revealedAt: new Date() };
+    await presignTrim(s, ME, id);
+    await saveTrim(s, ME, id, { videoSeconds: 6 });
+    expect(await presign(s, ME, { fingerprint: "v", video: true })).toEqual({ duplicate: true });
   });
 });
 

@@ -24,6 +24,10 @@ export interface PhotoRecord {
   playClip?: boolean;
   /** Only on videos: how long it is. They're stored like a photo with a clip, and the photo is their first frame. */
   videoSeconds?: number;
+  /** Where its files are, once a video has been trimmed again. Until then they're under its own id. */
+  fileId?: string;
+  /** Where a new trim is being uploaded. Takes the place of `fileId` once it has all arrived. */
+  pendingFileId?: string;
   createdAt: Date;
 }
 
@@ -91,6 +95,10 @@ export interface FamilyShow {
 }
 
 export type PresignResponse = { duplicate: true } | { duplicate: false; id: string; urls: Record<PhotoSize, string> & { clip?: string } };
+
+export interface TrimPresignResponse {
+  urls: Record<PhotoSize | "clip", string>;
+}
 
 /** `no-photo`: none of this person's photos match, so there's nothing to attach the clip to. */
 export type ClipPresignResponse = { status: "no-photo" | "attached" } | { status: "upload"; url: string };

@@ -29,7 +29,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Covers: R2, R3, R7, R8, R9, R10, R11, R18
   - Verify: unit tests for moving and resizing, including both ends and the limits. Manual: pick about 6 seconds from a long sample and from a short one, by mouse and by keyboard; skip one; add the remaining short ones with one button; and check that the preview matches what's added
 
-- [ ] **6. feat(videos): trim a video that's already added**
+- [x] **6. feat(videos): trim a video that's already added**
   - Covers: R19, R20, R21
   - Change: add **Trim** to the video's editor, and switch the record to the new files once they've arrived
   - Verify: service tests: only the owner can, it can't get longer, a failed or unfinished upload changes nothing, old files are deleted only after the switch, and details are kept. Manual: trim an added video, and check that the grid, preview and a family link show the new cut

@@ -63,7 +63,7 @@ describe("watching with the link", () => {
   });
 
   it("sends exactly what the slideshow needs, from both people", async () => {
-    photos = [photo({ hasClip: true }), photo({ _id: "b", ownerEmail: "other@example.com", hasClip: true, playClip: false }), photo({ _id: "c", hasClip: true, videoSeconds: 6.5 })];
+    photos = [photo({ hasClip: true }), photo({ _id: "b", ownerEmail: "other@example.com", hasClip: true, playClip: false }), photo({ _id: "c", hasClip: true, videoSeconds: 6.5, fileId: "c2", pendingFileId: "c3" })];
     const { token } = await createFamilyLink(s, "2026");
     const details = { takenAt: "2026-07-04T18:22:10", caption: "Lake", place: "Portland, Oregon" };
     expect(JSON.parse(JSON.stringify(await getFamilyShow(s, token!)))).toStrictEqual({
@@ -71,7 +71,7 @@ describe("watching with the link", () => {
       slides: [
         { id: "a", ...details, urls: { medium: "get:2026/a/medium", clip: "get:2026/a/clip" } },
         { id: "b", ...details, urls: { medium: "get:2026/b/medium" } },
-        { id: "c", ...details, videoSeconds: 6.5, urls: { medium: "get:2026/c/medium", clip: "get:2026/c/clip" } },
+        { id: "c", ...details, videoSeconds: 6.5, urls: { medium: "get:2026/c2/medium", clip: "get:2026/c2/clip" } },
       ],
     });
   });

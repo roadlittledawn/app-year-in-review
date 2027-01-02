@@ -113,6 +113,10 @@ export function MyPhotos({ authBaseUrl, year }: { authBaseUrl: string; year: num
           authBaseUrl={authBaseUrl}
           year={year}
           onSaved={onSaved}
+          onTrimmed={(photo) => {
+            onSaved(photo);
+            setEditing(photo);
+          }}
           onDeleted={onDeleted}
           onClose={() => setEditing(null)}
         />

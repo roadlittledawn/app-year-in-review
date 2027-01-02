@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/auth/client";
 import { convertClip } from "@/lib/photos/convert-clip";
-import { convertVideo, type VideoPart } from "@/lib/photos/convert-video";
+import type { VideoPart } from "@/lib/photos/convert-video";
 import { firstPart } from "@/lib/photos/trim";
 import type { Item } from "@/lib/photos/pairs";
 import { itemFingerprint, resize } from "@/lib/photos/prepare";
-import { SIZES, type ClipPresignResponse, type MyPhoto, type PresignResponse } from "@/lib/photos/types";
+import { prepareVideo, send, sendPhoto, sendVideo } from "@/lib/photos/send";
+import type { ClipPresignResponse, MyPhoto, PresignResponse } from "@/lib/photos/types";
 import type { VideoDetails } from "@/lib/photos/video-details";
 import { readMetadata } from "@/lib/show/metadata";
 
@@ -31,11 +32,6 @@ export interface LeftOut {
 const NOTHING_LEFT_OUT: LeftOut = { unsupported: [], heicCount: 0 };
 const PARALLEL = 3;
 
-async function send(url: string, type: string, body: Blob) {
-  const response = await fetch(url, { method: "PUT", headers: { "Content-Type": type }, body }).catch(() => null);
-  if (!response?.ok) throw new Error("The upload was interrupted.");
-}
-
 /**
  * Uploads a few photos at a time. One that fails stays in the list and can be retried.
  * `onStarted` is called when the show turns out to have started, so the next attempt asks first.
@@ -60,7 +56,7 @@ export function useUploads(authBaseUrl: string, year: number, onSaved: (photo: M
       if (target.duplicate) return false;
       const metadata = await readMetadata(file);
       const blobs = await takeTurn(() => resize(file));
-      await Promise.all(SIZES.map((size) => send(target.urls[size], "image/jpeg", blobs[size])));
+      await sendPhoto(target.urls, blobs);
       const body = { id: target.id, fingerprint: print, addToStartedShow, ...metadata };
       const { photo } = await api<{ photo: MyPhoto | null }>(authBaseUrl, `/api/years/${year}/photos`, body);
       if (photo) onSaved(photo);
@@ -73,16 +69,13 @@ export function useUploads(authBaseUrl: string, year: number, onSaved: (photo: M
     async (file: File, { seconds, ...details }: VideoDetails, part: VideoPart | undefined, print: string, addToStartedShow: boolean, onDoing: (doing: string) => void): Promise<boolean> => {
       const target = await api<PresignResponse>(authBaseUrl, `/api/years/${year}/photos/presign`, { fingerprint: print, video: true, addToStartedShow });
       if (target.duplicate) return false;
-      const clipUrl = target.urls.clip;
-      if (!clipUrl) throw new Error("The app has been updated. Reload this page and try again.");
+      const { clip, ...urls } = target.urls;
+      if (!clip) throw new Error("The app has been updated. Reload this page and try again.");
       onDoing("waiting to convert");
-      const { video, blobs, length } = await takeTurn(async () => {
-        const converted = await convertVideo(file, part ?? firstPart(seconds), (done) => onDoing(`converting, ${Math.floor(done * 100)}%`));
-        return { video: converted.video, length: converted.seconds, blobs: await resize(converted.still) };
-      });
+      const prepared = await takeTurn(() => prepareVideo(file, part ?? firstPart(seconds), onDoing));
       onDoing("uploading");
-      await Promise.all([send(clipUrl, "video/mp4", video), ...SIZES.map((size) => send(target.urls[size], "image/jpeg", blobs[size]))]);
-      const body = { id: target.id, fingerprint: print, videoSeconds: length, addToStartedShow, ...details };
+      await sendVideo({ ...urls, clip }, prepared);
+      const body = { id: target.id, fingerprint: print, videoSeconds: prepared.seconds, addToStartedShow, ...details };
       const { photo } = await api<{ photo: MyPhoto | null }>(authBaseUrl, `/api/years/${year}/photos`, body);
       if (photo) onSaved(photo);
       return photo !== null;

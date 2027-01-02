@@ -30,7 +30,15 @@ describe.runIf(live)("mongoPhotoRepo", () => {
     expect(await repo.markClip(YEAR, "a@x.com", _id)).toMatchObject({ hasClip: true, caption: "yes" });
     expect(await repo.insert({ ...make("a@x.com", "video"), hasClip: true, videoSeconds: 6.5 })).toBe(true);
     expect(await repo.findByFingerprint(YEAR, "a@x.com", "video")).toMatchObject({ hasClip: true, videoSeconds: 6.5 });
-    expect(await repo.owns(YEAR, "b@x.com", _id)).toBe(false);
+    expect(await repo.find(YEAR, "b@x.com", _id)).toBeNull();
+    expect(await repo.find(YEAR, "a@x.com", _id)).toMatchObject({ caption: "yes" });
+    await repo.setPendingFiles(YEAR, "b@x.com", _id, "not theirs");
+    await repo.setPendingFiles(YEAR, "a@x.com", _id, "new");
+    expect(await repo.usePendingFiles(YEAR, "a@x.com", _id, "older", 3)).toBeNull();
+    expect(await repo.usePendingFiles(YEAR, "b@x.com", _id, "new", 3)).toBeNull();
+    const switched = await repo.usePendingFiles(YEAR, "a@x.com", _id, "new", 3);
+    expect(switched).toMatchObject({ fileId: "new", videoSeconds: 3, caption: "yes" });
+    expect(switched).not.toHaveProperty("pendingFileId");
     expect(await repo.remove(YEAR, "b@x.com", _id)).toBe(false);
     expect(await repo.remove(YEAR, "a@x.com", _id)).toBe(true);
   }, 30_000);

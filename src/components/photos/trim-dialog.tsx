@@ -42,7 +42,10 @@ export function TrimDialog({ videos, onDone, onCancel }: Props) {
       ref={dialog}
       aria-labelledby="trim-title"
       // Escape would throw away the parts already chosen. Cancel is there for that.
+      // Stopped at the key too, because a second Escape closes a dialog whatever it says.
+      onKeyDown={(event) => event.key === "Escape" && event.preventDefault()}
       onCancel={(event) => event.preventDefault()}
+      onClose={onCancel}
       className="m-auto w-[min(56rem,calc(100vw-2rem))] overscroll-contain rounded-2xl bg-panel p-5 text-paper backdrop:bg-black/70 sm:p-8"
     >
       <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4">

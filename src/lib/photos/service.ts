@@ -8,6 +8,7 @@ import type {
   PhotoRecord,
   PhotoSize,
   PresignResponse,
+  TrimPresignResponse,
   ReviewResponse,
   ReviewStatus,
   ShowResponse,
@@ -41,9 +42,14 @@ export interface PhotoRepo {
   /** These find a photo only when it belongs to this owner. */
   update(year: number, ownerEmail: string, id: string, change: PhotoChange): Promise<PhotoRecord | null>;
   remove(year: number, ownerEmail: string, id: string): Promise<boolean>;
-  owns(year: number, ownerEmail: string, id: string): Promise<boolean>;
+  find(year: number, ownerEmail: string, id: string): Promise<PhotoRecord | null>;
+  /** Notes where a new trim will be uploaded. */
+  setPendingFiles(year: number, ownerEmail: string, id: string, pendingFileId: string): Promise<void>;
+  /** Switches to the new trim in one step. Null when it's no longer the one being uploaded. */
+  usePendingFiles(year: number, ownerEmail: string, id: string, pendingFileId: string, videoSeconds: number): Promise<PhotoRecord | null>;
 }
 
+/** Files are kept under an id, which is the photo's own unless it says otherwise. */
 export interface PhotoStorage {
   uploadUrl(year: number, id: string, file: PhotoFile): Promise<string>;
   viewUrl(year: number, id: string, file: PhotoFile): Promise<string>;
@@ -129,6 +135,9 @@ function parseVideoSeconds(value: unknown): number | null {
   return seconds;
 }
 
+/** Where this photo's files are. */
+export const filesOf = (photo: PhotoRecord) => photo.fileId ?? photo._id;
+
 /** Whether the show plays this photo's clip. A video always plays. */
 export const playsClip = ({ hasClip, playClip, videoSeconds }: PhotoRecord) => !!hasClip && (!!videoSeconds || playClip !== false);
 
@@ -141,9 +150,9 @@ async function checkAdding(s: Services, body: unknown): Promise<void> {
 async function toMyPhoto(s: Services, photo: PhotoRecord): Promise<MyPhoto> {
   const hasClip = photo.hasClip ?? false;
   const [thumbUrl, mediumUrl, clipUrl] = await Promise.all([
-    s.storage.viewUrl(photo.year, photo._id, "thumb"),
-    s.storage.viewUrl(photo.year, photo._id, "medium"),
-    hasClip ? s.storage.viewUrl(photo.year, photo._id, "clip") : null,
+    s.storage.viewUrl(photo.year, filesOf(photo), "thumb"),
+    s.storage.viewUrl(photo.year, filesOf(photo), "medium"),
+    hasClip ? s.storage.viewUrl(photo.year, filesOf(photo), "clip") : null,
   ]);
   const { _id: id, takenAt, caption, place } = photo;
   return { id, takenAt, caption, place, hasClip, playClip: photo.playClip ?? true, videoSeconds: photo.videoSeconds ?? null, clipUrl, thumbUrl, mediumUrl };
@@ -183,9 +192,9 @@ export async function startShow(s: Services, email: string): Promise<ReviewStatu
 async function toSlide(s: Services, photo: PhotoRecord): Promise<ShowSlide> {
   const { _id: id, year, takenAt, caption, place, videoSeconds } = photo;
   const [medium, large, clip] = await Promise.all([
-    s.storage.viewUrl(year, id, "medium"),
-    s.storage.viewUrl(year, id, "large"),
-    playsClip(photo) ? s.storage.viewUrl(year, id, "clip") : undefined,
+    s.storage.viewUrl(year, filesOf(photo), "medium"),
+    s.storage.viewUrl(year, filesOf(photo), "large"),
+    playsClip(photo) ? s.storage.viewUrl(year, filesOf(photo), "clip") : undefined,
   ]);
   return { id, takenAt, caption, place, videoSeconds, urls: { medium, large, clip } };
 }
@@ -310,9 +319,48 @@ export async function editPhoto(s: Services, email: string, id: string, body: un
   return toMyPhoto(s, photo);
 }
 
+async function findVideo(s: Services, email: string, id: string): Promise<PhotoRecord & { videoSeconds: number }> {
+  const video = await s.repo.find(s.year, email, id);
+  if (!video) throw new NotFound("Photo not found");
+  const { videoSeconds } = video;
+  if (!videoSeconds) throw new BadRequest("Only videos can be trimmed");
+  return { ...video, videoSeconds };
+}
+
+/**
+ * Upload addresses for a shorter cut of a video that's already here. Its files go somewhere new:
+ * the old ones stay until the new ones have all arrived, and browsers keep copies of them for days.
+ */
+export async function presignTrim(s: Services, email: string, id: string): Promise<TrimPresignResponse> {
+  const video = await findVideo(s, email, id);
+  // The place is noted here and never taken from a request, so it can't be pointed at someone else's files.
+  const pending = crypto.randomUUID();
+  await s.repo.setPendingFiles(s.year, email, id, pending);
+  if (video.pendingFileId) await s.storage.remove(s.year, video.pendingFileId); // Left from a try that didn't finish.
+  const urls = await Promise.all([...SIZES, "clip" as const].map(async (file) => [file, await s.storage.uploadUrl(s.year, pending, file)] as const));
+  return { urls: Object.fromEntries(urls) as TrimPresignResponse["urls"] };
+}
+
+/** Switches to the shorter cut once it has all arrived. Until then nothing changes. */
+export async function saveTrim(s: Services, email: string, id: string, body: unknown): Promise<MyPhoto> {
+  const video = await findVideo(s, email, id);
+  const videoSeconds = parseVideoSeconds(fields(body).videoSeconds);
+  if (!videoSeconds || videoSeconds >= video.videoSeconds) throw new BadRequest("A video can only be made shorter");
+  const pending = video.pendingFileId;
+  const arrived = pending && (await Promise.all([...SIZES, "clip" as const].map((file) => s.storage.exists(s.year, pending, file))));
+  if (!arrived || arrived.includes(false)) throw new BadRequest("The video hasn't finished uploading");
+  const saved = await s.repo.usePendingFiles(s.year, email, id, pending, videoSeconds);
+  if (!saved) throw new BadRequest("The video was changed somewhere else. Reload and try again");
+  // The new cut is in place, so files that can't be cleared away now aren't worth reporting as a failure.
+  await s.storage.remove(s.year, filesOf(video)).catch((error: unknown) => console.error("Old video files weren't deleted", error));
+  return toMyPhoto(s, saved);
+}
+
 export async function deletePhoto(s: Services, email: string, id: string): Promise<void> {
-  if (!(await s.repo.owns(s.year, email, id))) throw new NotFound("Photo not found");
+  const photo = await s.repo.find(s.year, email, id);
+  if (!photo) throw new NotFound("Photo not found");
   // Files first: if that fails, the photo is still listed and can be deleted again.
-  await s.storage.remove(s.year, id);
+  if (photo.pendingFileId) await s.storage.remove(s.year, photo.pendingFileId);
+  await s.storage.remove(s.year, filesOf(photo));
   await s.repo.remove(s.year, email, id);
 }
