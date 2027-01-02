@@ -1,5 +1,6 @@
 import type { VideoSample } from "mediabunny";
 import { readCleanAperture, rotateCrop, type Crop } from "./clean-aperture";
+import { fixRangeLabel } from "./range-label";
 
 /** A clip usually takes a second, but Safari takes 10 or more while the page is hidden. */
 const TIMEOUT_MS = 180_000;
@@ -64,6 +65,7 @@ export async function convertClip(file: Blob): Promise<Blob> {
     });
     await Promise.race([conversion.execute(), timeout]);
     if (!target.buffer) throw new Error("Nothing was written");
+    fixRangeLabel(target.buffer);
     return new Blob([target.buffer], { type: "video/mp4" });
   } catch (error) {
     console.error("Clip conversion failed", error);
