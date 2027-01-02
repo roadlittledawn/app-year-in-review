@@ -16,6 +16,7 @@ interface Props {
 const field = "mt-1 block min-h-11 w-full rounded-lg border border-white/20 bg-night px-3 py-2";
 
 export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onClose }: Props) {
+  const isVideo = photo.videoSeconds !== null;
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -53,7 +54,7 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
           takenAt: date ? (date.length === 16 ? `${date}:00` : date.slice(0, 19)) : null,
           caption: form.get("caption"),
           place: form.get("place"),
-          ...(photo.hasClip && { playClip: form.has("playClip") }),
+          ...(photo.hasClip && !isVideo && { playClip: form.has("playClip") }),
         },
         "PATCH",
       );
@@ -71,12 +72,25 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
       ref={dialog}
       tabIndex={-1}
       onClose={onClose}
-      aria-label="Edit photo"
+      aria-label={isVideo ? "Edit video" : "Edit photo"}
       className="m-auto w-[min(42rem,calc(100vw-2rem))] overflow-x-hidden overscroll-contain rounded-2xl outline-none! bg-panel p-5 text-paper backdrop:bg-black/70 sm:p-6"
     >
       <div className="relative mx-auto w-fit">
-        {/* eslint-disable-next-line @next/next/no-img-element -- already the right size */}
-        <img crossOrigin="anonymous" src={photo.mediumUrl} alt="" className="max-h-[45dvh] rounded-lg object-contain" />
+        {isVideo && photo.clipUrl ? (
+          <video
+            crossOrigin="anonymous"
+            src={photo.clipUrl}
+            poster={photo.mediumUrl}
+            controls
+            playsInline
+            preload="metadata"
+            className="max-h-[45dvh] rounded-lg object-contain"
+            onError={() => setError("This video couldn't be played.")}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- already the right size
+          <img crossOrigin="anonymous" src={photo.mediumUrl} alt="" className="max-h-[45dvh] rounded-lg object-contain" />
+        )}
         {previewing && photo.clipUrl && (
           <video
             crossOrigin="anonymous"
@@ -102,7 +116,7 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
         }}
       >
         <label className="text-sm text-muted">
-          Date taken
+          {isVideo ? "Date filmed" : "Date taken"}
           {/* appearance-none: otherwise an iPhone makes this wider than the form, which then slides sideways. */}
           <input type="datetime-local" name="takenAt" step={1} defaultValue={photo.takenAt ?? ""} className={`${field} min-w-0 appearance-none scheme-dark text-base text-paper`} />
         </label>
@@ -114,7 +128,7 @@ export function PhotoEditor({ photo, authBaseUrl, year, onSaved, onDeleted, onCl
           Place
           <input name="place" maxLength={200} defaultValue={photo.place ?? ""} className={`${field} text-base text-paper`} />
         </label>
-        {photo.hasClip && (
+        {photo.hasClip && !isVideo && (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex min-h-11 cursor-pointer items-center gap-3">
               <input type="checkbox" name="playClip" defaultChecked={photo.playClip} className="size-5 accent-gold" />

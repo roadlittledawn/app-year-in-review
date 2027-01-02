@@ -4,7 +4,7 @@ export interface Box {
   body: DataView;
 }
 
-export const typeAt = (view: DataView, at: number) => String.fromCharCode(...[0, 1, 2, 3].map((i) => view.getUint8(at + i)));
+const typeAt = (view: DataView, at: number) => String.fromCharCode(...[0, 1, 2, 3].map((i) => view.getUint8(at + i)));
 
 /** The boxes directly inside this one. Stops at anything malformed. */
 export function* boxes(view: DataView, from = 0): Generator<Box> {
@@ -27,4 +27,18 @@ export function find(view: DataView | undefined, ...path: string[]): DataView | 
     view = [...boxes(view)].find((box) => box.type === type)?.body;
   }
   return view;
+}
+
+/** Reads only the file's index, which is small, wherever it is in the file. */
+export async function readIndex(file: Blob): Promise<DataView | undefined> {
+  for (let at = 0; at + 8 <= file.size; ) {
+    const head = new DataView(await file.slice(at, at + 16).arrayBuffer());
+    let size = head.getUint32(0);
+    if (size === 1 && head.byteLength === 16) size = Number(head.getBigUint64(8));
+    else if (size === 0) size = file.size - at;
+    if (size < 8) return undefined;
+    if (typeAt(head, 4) === "moov") return find(new DataView(await file.slice(at, at + size).arrayBuffer()), "moov");
+    at += size;
+  }
+  return undefined;
 }

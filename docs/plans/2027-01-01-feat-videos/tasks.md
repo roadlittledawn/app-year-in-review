@@ -16,7 +16,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Change: add `videoSeconds`, and save a video only once all its files have arrived
   - Verify: service tests: length limits, unfinished uploads aren't saved, family links and previews include the length, and the other person's status shows no sign of videos
 
-- [ ] **3. feat(videos): add short videos from a computer**
+- [x] **3. feat(videos): add short videos from a computer**
   - Covers: R1, R2, R4, R5, R6, R12
   - Change: recognize videos, read their details, upload them, and show them in the grid and editor. Until task 5 adds the trimmer, short videos are added whole and longer ones are reported.
   - Verify: unit tests for telling videos from Live Photo clips, and for dates and places. Manual: add the short samples, check their details, and play them in the editor

@@ -1,4 +1,4 @@
-import { boxes, find, typeAt } from "./mp4-boxes";
+import { boxes, find, readIndex } from "./mp4-boxes";
 
 /**
  * Apple's clips have a border that players are told to hide, in a "clap" (clean aperture)
@@ -10,20 +10,6 @@ export interface Crop {
   top: number;
   width: number;
   height: number;
-}
-
-/** Reads only the file's index, which is small, wherever it is in the file. */
-async function readIndex(file: Blob): Promise<DataView | undefined> {
-  for (let at = 0; at + 8 <= file.size; ) {
-    const head = new DataView(await file.slice(at, at + 16).arrayBuffer());
-    let size = head.getUint32(0);
-    if (size === 1 && head.byteLength === 16) size = Number(head.getBigUint64(8));
-    else if (size === 0) size = file.size - at;
-    if (size < 8) return undefined;
-    if (typeAt(head, 4) === "moov") return find(new DataView(await file.slice(at, at + size).arrayBuffer()), "moov");
-    at += size;
-  }
-  return undefined;
 }
 
 function trackId(track: DataView): number | undefined {

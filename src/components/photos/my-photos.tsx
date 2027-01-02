@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/auth/client";
 import type { MyPhoto, ReviewResponse, ReviewStatus } from "@/lib/photos/types";
+import { clock } from "@/lib/photos/wording";
 import { sortSlides } from "@/lib/show/slides";
 import { FamilyLinkSection } from "./family-link";
 import { PhotoEditor } from "./photo-editor";
@@ -18,9 +19,12 @@ function PhotoCard({ photo, onOpen }: { photo: MyPhoto; onOpen: () => void }) {
   return (
     <li>
       <button type="button" onClick={onOpen} className="block w-full cursor-pointer text-left">
-        <span className="sr-only">Edit photo:</span>
+        <span className="sr-only">Edit {photo.videoSeconds ? "video" : "photo"}:</span>
       <div className="relative aspect-square overflow-hidden rounded-lg bg-panel">
-        {photo.hasClip && (
+        {photo.videoSeconds && (
+          <span className="absolute top-2 left-2 rounded bg-night/80 px-2 py-0.5 text-xs tabular-nums">Video {clock(photo.videoSeconds)}</span>
+        )}
+        {photo.hasClip && !photo.videoSeconds && (
           <span className={`absolute top-2 left-2 rounded bg-night/80 px-2 py-0.5 text-xs ${photo.playClip ? "" : "text-muted"}`}>
             {photo.playClip ? "Live" : "Live off"}
           </span>
@@ -82,14 +86,15 @@ export function MyPhotos({ authBaseUrl, year }: { authBaseUrl: string; year: num
   }
   if (!review) return <p role="status" className="text-muted">Loading your photos…</p>;
 
+  const title = photos.some((photo) => photo.videoSeconds) ? "My photos and videos" : "My photos";
   const undated = photos.filter((photo) => !photo.takenAt).length;
   return (
     <div className="flex flex-col gap-10">
       <Reveal authBaseUrl={authBaseUrl} year={year} status={review} myCount={photos.length} uploading={busy} onStatus={onStatus} />
       {review.revealed && <FamilyLinkSection authBaseUrl={authBaseUrl} year={year} />}
       <Uploader authBaseUrl={authBaseUrl} year={year} started={review.revealed} uploads={uploads} leftOut={leftOut} busy={busy} onAdd={add} onRetry={retry} />
-      <section aria-label="My photos">
-        <h2 className="text-2xl font-semibold">My photos ({photos.length})</h2>
+      <section aria-label={title}>
+        <h2 className="text-2xl font-semibold">{title} ({photos.length})</h2>
         {undated > 0 && <p className="mt-1 text-sm text-gold">{undated} without a date will play last. Select one to add its date.</p>}
         {photos.length === 0 ? (
           <p className="mt-4 text-muted">Nothing here yet. Add your favorites from {year}.</p>
