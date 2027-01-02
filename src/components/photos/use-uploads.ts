@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/auth/client";
 import { convertClip } from "@/lib/photos/convert-clip";
-import { convertVideo } from "@/lib/photos/convert-video";
+import { convertVideo, type VideoPart } from "@/lib/photos/convert-video";
+import { firstPart } from "@/lib/photos/trim";
 import type { Item } from "@/lib/photos/pairs";
 import { itemFingerprint, resize } from "@/lib/photos/prepare";
 import { SIZES, type ClipPresignResponse, type MyPhoto, type PresignResponse } from "@/lib/photos/types";
@@ -22,14 +23,12 @@ export interface Upload extends Item<File> {
 
 /** Chosen files that weren't uploaded, by name. */
 export interface LeftOut {
-  /** Videos over the longest length. */
-  tooLong: string[];
   unsupported: string[];
   /** HEIC photos this browser can't open. */
   heicCount: number;
 }
 
-const NOTHING_LEFT_OUT: LeftOut = { tooLong: [], unsupported: [], heicCount: 0 };
+const NOTHING_LEFT_OUT: LeftOut = { unsupported: [], heicCount: 0 };
 const PARALLEL = 3;
 
 async function send(url: string, type: string, body: Blob) {
@@ -71,14 +70,14 @@ export function useUploads(authBaseUrl: string, year: number, onSaved: (photo: M
   );
 
   const addVideo = useCallback(
-    async (file: File, { seconds, ...details }: VideoDetails, print: string, addToStartedShow: boolean, onDoing: (doing: string) => void): Promise<boolean> => {
+    async (file: File, { seconds, ...details }: VideoDetails, part: VideoPart | undefined, print: string, addToStartedShow: boolean, onDoing: (doing: string) => void): Promise<boolean> => {
       const target = await api<PresignResponse>(authBaseUrl, `/api/years/${year}/photos/presign`, { fingerprint: print, video: true, addToStartedShow });
       if (target.duplicate) return false;
       const clipUrl = target.urls.clip;
       if (!clipUrl) throw new Error("The app has been updated. Reload this page and try again.");
       onDoing("waiting to convert");
       const { video, blobs, length } = await takeTurn(async () => {
-        const converted = await convertVideo(file, { start: 0, end: seconds }, (done) => onDoing(`converting, ${Math.floor(done * 100)}%`));
+        const converted = await convertVideo(file, part ?? firstPart(seconds), (done) => onDoing(`converting, ${Math.floor(done * 100)}%`));
         return { video: converted.video, length: converted.seconds, blobs: await resize(converted.still) };
       });
       onDoing("uploading");
@@ -112,7 +111,7 @@ export function useUploads(authBaseUrl: string, year: number, onSaved: (photo: M
       setUploads((all) => all.map((upload) => (upload.key === key ? { ...upload, ...change } : upload)));
     const worker = async () => {
       for (let upload = queue.current.shift(); upload; upload = queue.current.shift()) {
-        const { key, file, clip, video, addToStartedShow } = upload;
+        const { key, file, clip, video, part, addToStartedShow } = upload;
         let last = "";
         const onDoing = (doing: string) => {
           if (doing !== last) update(key, { doing: (last = doing) });
@@ -122,7 +121,7 @@ export function useUploads(authBaseUrl: string, year: number, onSaved: (photo: M
         update(key, { status: "working", error: undefined });
         try {
           const print = await itemFingerprint(upload);
-          const add = video ? addVideo(file, video, print, addToStartedShow, onDoing) : addPhoto(file, print, addToStartedShow);
+          const add = video ? addVideo(file, video, part, print, addToStartedShow, onDoing) : addPhoto(file, print, addToStartedShow);
           added.file = (await add) || added.file;
           if (clip) added.clip = (await addClip(clip, print, addToStartedShow)) || added.clip;
           update(key, { status: "done", doing: undefined, added });

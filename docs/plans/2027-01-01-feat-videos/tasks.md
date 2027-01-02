@@ -25,7 +25,7 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Covers: R13, R14, R15, R16, R17
   - Verify: unit tests for when a video slide moves on. Manual: play the preview with videos between photos, in Safari and Chrome: sound, pause, back, next, both themes, and the sound switch
 
-- [ ] **5. feat(videos): choose which part to keep**
+- [x] **5. feat(videos): choose which part to keep**
   - Covers: R2, R3, R7, R8, R9, R10, R11, R18
   - Verify: unit tests for moving and resizing, including both ends and the limits. Manual: pick about 6 seconds from a long sample and from a short one, by mouse and by keyboard; skip one; add the remaining short ones with one button; and check that the preview matches what's added
 

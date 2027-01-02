@@ -5,11 +5,12 @@ import { api } from "@/lib/auth/client";
 import { inspectChoice, type Choice } from "@/lib/photos/choice";
 import { isPhoneOrTablet, leaveOutHeic, sortFiles, type Item } from "@/lib/photos/pairs";
 import { canOpen, itemFingerprint } from "@/lib/photos/prepare";
-import { MAX_VIDEO_SECONDS, type PhotoCheckResponse } from "@/lib/photos/types";
-import { readVideoDetails } from "@/lib/photos/video-details";
+import type { PhotoCheckResponse } from "@/lib/photos/types";
+import { readVideoDetails, type VideoDetails } from "@/lib/photos/video-details";
 import { count, countItems } from "@/lib/photos/wording";
 import { readMetadata } from "@/lib/show/metadata";
 import { AddDialog } from "./add-dialog";
+import { TrimDialog } from "./trim-dialog";
 import type { LeftOut, Upload } from "./use-uploads";
 
 interface Props {
@@ -49,21 +50,20 @@ export function Uploader({ authBaseUrl, year, started, uploads, leftOut, busy, o
   const finished = uploads.filter((upload) => upload.status === "done" || upload.status === "failed").length;
   // Starts as photos only, so a phone never offers video, even for a moment.
   const takesVideos = useSyncExternalStore(never, () => !isPhoneOrTablet(navigator), () => false);
-  const { tooLong, unsupported, heicCount } = leftOut;
+  const { unsupported, heicCount } = leftOut;
   const converting = uploads.filter((upload) => upload.doing);
   const [checking, setChecking] = useState(false);
   /** Waiting for an answer: a new choice of files, or another try at the ones that failed. */
   const [asking, setAsking] = useState<{ choice: Choice<File>; leftOut: LeftOut } | "retry" | null>(null);
+  const [trimming, setTrimming] = useState<{ choice: Choice<File>; items: Item<File>[]; leftOut: LeftOut } | null>(null);
 
   const choose = async (chosen: File[]) => {
     setChecking(true);
     const sorted = await sortFiles(chosen, readVideoDetails);
     const { items, heicCount } = await leaveOutHeic(sorted.items, canOpen);
-    const isTooLong = ({ video }: Item<File>) => !!video && video.seconds > MAX_VIDEO_SECONDS;
-    const names = (files: File[]) => files.map((file) => file.name);
-    const leftOut = { tooLong: names(items.filter(isTooLong).map(({ file }) => file)), unsupported: names(sorted.unsupported), heicCount };
+    const leftOut = { unsupported: sorted.unsupported.map((file) => file.name), heicCount };
     const choice = await inspectChoice(
-      items.filter((item) => !isTooLong(item)),
+      items,
       year,
       async (item) => ({
         fingerprint: await itemFingerprint(item),
@@ -74,8 +74,14 @@ export function Uploader({ authBaseUrl, year, started, uploads, leftOut, busy, o
     );
     setChecking(false);
     if (choice.fresh.size > 0 && (started || choice.others.size > 0 || choice.similar.size > 0)) setAsking({ choice, leftOut });
-    else onAdd(choice.items, false, leftOut);
+    else trimOrAdd(choice, choice.items, leftOut);
   };
+  /** New videos are trimmed before anything uploads. */
+  const trimOrAdd = (choice: Choice<File>, items: Item<File>[], leftOut: LeftOut) => {
+    if (items.some(isNewVideo(choice))) setTrimming({ choice, items, leftOut });
+    else onAdd(items, started, leftOut);
+  };
+  const isNewVideo = (choice: Choice<File>) => (item: Item<File>): item is Item<File> & { video: VideoDetails } => !!item.video && choice.fresh.has(item);
   const retry = () => {
     if (started) setAsking("retry");
     else onRetry(false);
@@ -90,7 +96,7 @@ export function Uploader({ authBaseUrl, year, started, uploads, leftOut, busy, o
         // Asking for JPEG makes an iPhone convert its HEIC photos before handing them over.
         accept={takesVideos ? EXPORTS : PHOTOS}
         multiple
-        disabled={checking}
+        disabled={checking || trimming !== null}
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = ""; // So the same photos can be chosen again.
@@ -122,22 +128,16 @@ export function Uploader({ authBaseUrl, year, started, uploads, leftOut, busy, o
 
       {uploads.length === 0 && takesVideos && (
         <p className="text-sm text-muted">
-          From Apple Photos, use Export Unmodified Original, then choose everything in that folder. Choosing it again adds only what&apos;s missing.
+          From Apple Photos, use Export Unmodified Original, then choose everything in that folder. You can trim each video before it&apos;s added. Choosing it again adds only what&apos;s missing.
         </p>
       )}
 
-      {(tooLong.length > 0 || unsupported.length > 0 || heicCount > 0) && (
+      {(unsupported.length > 0 || heicCount > 0) && (
         <div role="alert" className="flex flex-col gap-2 rounded-xl border border-gold/50 p-4 text-sm">
           {heicCount > 0 && (
             <p>
               Left out {count(heicCount, "HEIC photo")}, because this browser can&apos;t open {heicCount === 1 ? "it" : "them"}. To add{" "}
               {heicCount === 1 ? "it" : "them"}, open this page in Safari on a Mac and choose the same files again.
-            </p>
-          )}
-          {tooLong.length > 0 && (
-            <p>
-              Left out {count(tooLong.length, "video")} longer than {MAX_VIDEO_SECONDS} seconds:{" "}
-              <span className="break-words text-muted">{tooLong.join(", ")}</span>
             </p>
           )}
           {unsupported.length > 0 && (
@@ -171,8 +171,19 @@ export function Uploader({ authBaseUrl, year, started, uploads, leftOut, busy, o
           year={year}
           started={started}
           choice={asking === "retry" ? null : asking.choice}
-          onAdd={(items) => (asking === "retry" ? onRetry(started) : onAdd(items, started, asking.leftOut))}
+          onAdd={(items) => (asking === "retry" ? onRetry(started) : trimOrAdd(asking.choice, items, asking.leftOut))}
           onClose={() => setAsking(null)}
+        />
+      )}
+      {trimming && (
+        <TrimDialog
+          videos={trimming.items.filter(isNewVideo(trimming.choice))}
+          onDone={(parts) => {
+            const isNew = isNewVideo(trimming.choice);
+            onAdd(trimming.items.flatMap((item) => (isNew(item) ? (parts.has(item) ? [{ ...item, part: parts.get(item) }] : []) : [item])), started, trimming.leftOut);
+            setTrimming(null);
+          }}
+          onCancel={() => setTrimming(null)}
         />
       )}
     </section>

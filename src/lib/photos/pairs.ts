@@ -1,3 +1,4 @@
+import type { VideoPart } from "./convert-video";
 import type { VideoDetails } from "./video-details";
 
 /** "IMG_0007.HEIC" and "IMG_0007.mov" are two halves of the same Live Photo. */
@@ -20,6 +21,8 @@ export interface Item<F> {
   clip: F | null;
   /** Null for a photo. */
   video: VideoDetails | null;
+  /** The part of a video to keep, once chosen. */
+  part?: VideoPart;
 }
 
 export interface Selection<F> {
