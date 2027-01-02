@@ -29,16 +29,26 @@ Each year has one link, which works until someone replaces it or turns it off. T
 ### Photos and Live Photos from a Mac
 
 1. In Apple Photos, select the photos and choose **File > Export > Export Unmodified Original**. Crops and edits made in Apple Photos aren't included.
-2. Open the app in **Safari**, press **Add photos**, and choose everything in the exported folder.
-3. Keep the page open and in view until it finishes. Safari converts Live Photo clips much more slowly when the page is hidden.
+2. Open the app in **Safari**, press **Add photos and videos**, and choose everything in the exported folder.
+3. Keep the page open and in view until it finishes. Safari converts clips and videos much more slowly when the page is hidden.
 
-Live Photo clips are matched to photos by name and converted in the browser, which also removes their location data. Other browsers can't open HEIC photos, so they leave them out and say so.
+Live Photo clips are matched to photos by name, so choose the whole folder: a clip chosen without its photo is added as a video. Clips are converted in the browser, which also removes their location data. Other browsers can't open HEIC photos, so they leave them out and say so.
 
 Choosing the folder again adds only what's missing. If a photo has the same date and time as one you've already added, perhaps from your phone, the app offers to skip it. Skipping it skips its clip too: to get the clip, delete the copy that's in the app, then add the exported one.
 
 To show a Live Photo as a still, open it and switch off **Play Live Photo in the show**. Clips play without sound.
 
 Phones offer photos only, and an iPhone sends just the still of a Live Photo.
+
+### Videos
+
+Videos are added from a computer, the same way as photos. Before anything uploads, each new one opens in a trimmer where you choose the part to keep, from 1 to 30 seconds. Zoom in with **+** to pick a short part of a long video, and use the arrow keys for small adjustments.
+
+Only the chosen part is stored, as 1080p video in ordinary rather than HDR colors, without its location data. The original never leaves the computer.
+
+To shorten a video that's already added, open it and press **Trim video**. What's cut can't be brought back in the app: for that, delete the video and add the original again.
+
+In the show, a video plays once in full, with sound, whatever the time per photo. **Video sound** in the show settings turns the sound off. If a video can't play or takes too long to load, its first frame is shown instead.
 
 If Safari isn't an option, `scripts/convert-export.sh "$HOME/Desktop/My export"` makes a folder of JPEG photos and MP4 clips that any browser can add. It needs ffmpeg for the clips.
 
@@ -49,9 +59,11 @@ Needs Node 24. Copy `.env.example` to `.env.local` and fill it in with **test** 
 ```sh
 npm install
 npm run dev     # http://yearinreview.localtest.me:3010, with clang-auth running locally
-npm run dev:https # the same over https, which adding Live Photo clips needs
+npm run dev:https # the same over https, which adding Live Photo clips and videos needs
 npm run typecheck && npm run lint && npm test && npm run build
 ```
+
+Check how pages look in Safari with a real build (`npm run build`, then `npx next start`) as well as the development server, which has left Safari showing out-of-date styles.
 
 The database tests run only when `MONGODB_URI` is set and `MONGODB_DB` is `yearinreview-test`.
 
