@@ -28,6 +28,8 @@ describe.runIf(live)("mongoPhotoRepo", () => {
     expect(await repo.findByFingerprint(YEAR, "a@x.com", "one")).toMatchObject({ _id });
     expect(await repo.markClip(YEAR, "b@x.com", _id)).toBeNull();
     expect(await repo.markClip(YEAR, "a@x.com", _id)).toMatchObject({ hasClip: true, caption: "yes" });
+    expect(await repo.insert({ ...make("a@x.com", "video"), hasClip: true, videoSeconds: 6.5 })).toBe(true);
+    expect(await repo.findByFingerprint(YEAR, "a@x.com", "video")).toMatchObject({ hasClip: true, videoSeconds: 6.5 });
     expect(await repo.owns(YEAR, "b@x.com", _id)).toBe(false);
     expect(await repo.remove(YEAR, "b@x.com", _id)).toBe(false);
     expect(await repo.remove(YEAR, "a@x.com", _id)).toBe(true);

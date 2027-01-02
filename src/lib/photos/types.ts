@@ -1,6 +1,9 @@
 export const SIZES = ["thumb", "medium", "large"] as const;
 export type PhotoSize = (typeof SIZES)[number];
-/** Everything stored for a photo. The clip is the moving part of a Live Photo. */
+/** Longest video that can be added, in seconds. Longer ones are trimmed first. */
+export const MAX_VIDEO_SECONDS = 30;
+
+/** Everything stored for a photo. The clip is the moving part of a Live Photo, or a video itself. */
 export type PhotoFile = PhotoSize | "clip";
 
 /** A stored photo. Files live in S3 under a key made from the year and id. */
@@ -19,6 +22,8 @@ export interface PhotoRecord {
   hasClip?: boolean;
   /** False when the owner wants only the still in the show. Missing means play it. */
   playClip?: boolean;
+  /** Only on videos: how long it is. They're stored like a photo with a clip, and the photo is their first frame. */
+  videoSeconds?: number;
   createdAt: Date;
 }
 
@@ -33,6 +38,8 @@ export interface MyPhoto {
   place: string | null;
   hasClip: boolean;
   playClip: boolean;
+  /** Null for photos, including Live Photos. */
+  videoSeconds: number | null;
   /** For previewing the clip, whether or not it plays in the show. */
   clipUrl: string | null;
   thumbUrl: string;
@@ -58,6 +65,8 @@ export interface ShowSlide {
   takenAt: string | null;
   caption: string | null;
   place: string | null;
+  /** Only on videos. */
+  videoSeconds?: number;
   urls: Record<"medium" | "large", string> & { clip?: string };
 }
 
@@ -72,6 +81,7 @@ export interface FamilySlide {
   takenAt: string | null;
   caption: string | null;
   place: string | null;
+  videoSeconds?: number;
   urls: { medium: string; clip?: string };
 }
 
@@ -80,7 +90,7 @@ export interface FamilyShow {
   slides: FamilySlide[];
 }
 
-export type PresignResponse = { duplicate: true } | { duplicate: false; id: string; urls: Record<PhotoSize, string> };
+export type PresignResponse = { duplicate: true } | { duplicate: false; id: string; urls: Record<PhotoSize, string> & { clip?: string } };
 
 /** `no-photo`: none of this person's photos match, so there's nothing to attach the clip to. */
 export type ClipPresignResponse = { status: "no-photo" | "attached" } | { status: "upload"; url: string };

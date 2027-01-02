@@ -25,16 +25,15 @@ Task 1 settled both open questions:
 
 ## Data
 
-Three optional fields on `photos`. No migration: a record without `kind` is a photo.
+Two optional fields on `photos`. No migration: a record without `videoSeconds` is a photo.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `kind` | `"video"`, or missing | A video rather than a photo |
-| `seconds` | number | The stored video's length |
+| `videoSeconds` | number | The stored video's length. Only videos have it. |
 | `fileId` | string | Where its files are, when that isn't the record's own id. Set when a video is trimmed again. |
 
-- `hasClip` is true only once the MP4 has arrived. A video without it isn't listed or played, so an interrupted upload never shows up as a photo.
-- Slides in the show gain the same two fields, including for family links.
+- A video is saved in one step, once all four files have arrived. An interrupted upload leaves no record, so it never shows up anywhere.
+- Slides in the show gain `videoSeconds`, including for family links.
 - If we went back to the previous version, a video would appear as a still with a silent clip. Nothing would break.
 
 ## Adding a video

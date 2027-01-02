@@ -13,7 +13,7 @@ import type {
   ShowResponse,
   ShowSlide,
 } from "./types";
-import { SIZES } from "./types";
+import { MAX_VIDEO_SECONDS, SIZES } from "./types";
 import type { YearRepo } from "./years";
 
 export interface ReviewState {
@@ -120,6 +120,18 @@ function parseFingerprint(value: unknown): string {
   return value;
 }
 
+/** Null for a photo. */
+function parseVideoSeconds(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  // To the hundredth, because subtracting two times can leave a tiny bit over.
+  const seconds = typeof value === "number" ? Math.round(value * 100) / 100 : NaN;
+  if (!(seconds > 0 && seconds <= MAX_VIDEO_SECONDS)) throw new BadRequest(`A video can be up to ${MAX_VIDEO_SECONDS} seconds long`);
+  return seconds;
+}
+
+/** Whether the show plays this photo's clip. A video always plays. */
+export const playsClip = ({ hasClip, playClip, videoSeconds }: PhotoRecord) => !!hasClip && (!!videoSeconds || playClip !== false);
+
 /** Once the show has started, whatever is added appears in it right away, so the request has to say that's intended. */
 async function checkAdding(s: Services, body: unknown): Promise<void> {
   if (fields(body).addToStartedShow === true) return;
@@ -134,7 +146,7 @@ async function toMyPhoto(s: Services, photo: PhotoRecord): Promise<MyPhoto> {
     hasClip ? s.storage.viewUrl(photo.year, photo._id, "clip") : null,
   ]);
   const { _id: id, takenAt, caption, place } = photo;
-  return { id, takenAt, caption, place, hasClip, playClip: photo.playClip ?? true, clipUrl, thumbUrl, mediumUrl };
+  return { id, takenAt, caption, place, hasClip, playClip: photo.playClip ?? true, videoSeconds: photo.videoSeconds ?? null, clipUrl, thumbUrl, mediumUrl };
 }
 
 export async function getReview(s: Services, email: string): Promise<ReviewResponse> {
@@ -168,13 +180,14 @@ export async function startShow(s: Services, email: string): Promise<ReviewStatu
 }
 
 /** A photo as the show plays it. Each field is named, so anything added to a photo later stays private. */
-async function toSlide(s: Services, { _id: id, year, takenAt, caption, place, hasClip, playClip }: PhotoRecord): Promise<ShowSlide> {
+async function toSlide(s: Services, photo: PhotoRecord): Promise<ShowSlide> {
+  const { _id: id, year, takenAt, caption, place, videoSeconds } = photo;
   const [medium, large, clip] = await Promise.all([
     s.storage.viewUrl(year, id, "medium"),
     s.storage.viewUrl(year, id, "large"),
-    hasClip && playClip !== false ? s.storage.viewUrl(year, id, "clip") : undefined,
+    playsClip(photo) ? s.storage.viewUrl(year, id, "clip") : undefined,
   ]);
-  return { id, takenAt, caption, place, urls: { medium, large, clip } };
+  return { id, takenAt, caption, place, videoSeconds, urls: { medium, large, clip } };
 }
 
 /** Everyone's photos. This is the only place they're combined, and only after the reveal. */
@@ -195,30 +208,39 @@ const MAX_CHECKED = 5000;
 /**
  * Which of these photos are already here, looking only at this person's own. The same photo from a
  * phone and from a Mac is two different files, so the same date and time counts as similar.
+ * A photo and a video from the same moment don't.
  */
 export async function checkPhotos(s: Services, email: string, body: unknown): Promise<PhotoCheckResponse> {
   const { photos } = fields(body);
   if (!Array.isArray(photos) || photos.length > MAX_CHECKED) throw new BadRequest("photos isn't valid");
-  const asked = photos.map(fields).map((photo) => ({ fingerprint: parseFingerprint(photo.fingerprint), takenAt: parseTakenAt(photo.takenAt) }));
+  const asked = photos.map(fields).map((photo) => ({
+    fingerprint: parseFingerprint(photo.fingerprint),
+    takenAt: parseTakenAt(photo.takenAt),
+    isVideo: photo.video === true,
+  }));
   const mine = await s.repo.listByOwner(s.year, email);
   const files = new Set(mine.map((photo) => photo.fingerprint));
-  const times = new Set(mine.map((photo) => photo.takenAt));
+  const moment = (takenAt: string, isVideo: boolean) => `${isVideo ? "video" : "photo"} ${takenAt}`;
+  const moments = new Set(mine.flatMap(({ takenAt, videoSeconds }) => (takenAt ? [moment(takenAt, !!videoSeconds)] : [])));
   return {
-    results: asked.map(({ fingerprint, takenAt }) => (files.has(fingerprint) ? "added" : takenAt && times.has(takenAt) ? "similar" : "new")),
+    results: asked.map(({ fingerprint, takenAt, isVideo }) =>
+      files.has(fingerprint) ? "added" : takenAt && moments.has(moment(takenAt, isVideo)) ? "similar" : "new",
+    ),
   };
 }
 
-/** Upload addresses for one new photo. */
+/** Upload addresses for one new photo or video. */
 export async function presign(s: Services, email: string, body: unknown): Promise<PresignResponse> {
   const fingerprint = parseFingerprint(fields(body).fingerprint);
   if (await s.repo.hasFingerprint(s.year, email, fingerprint)) return { duplicate: true };
   await checkAdding(s, body);
   const id = crypto.randomUUID();
-  const urls = await Promise.all(SIZES.map(async (size) => [size, await s.storage.uploadUrl(s.year, id, size)] as const));
-  return { duplicate: false, id, urls: Object.fromEntries(urls) as Record<PhotoSize, string> };
+  const files: PhotoFile[] = fields(body).video === true ? [...SIZES, "clip"] : [...SIZES];
+  const urls = await Promise.all(files.map(async (file) => [file, await s.storage.uploadUrl(s.year, id, file)] as const));
+  return { duplicate: false, id, urls: Object.fromEntries(urls) as Record<PhotoSize, string> & { clip?: string } };
 }
 
-/** Saves a photo's details once its files have arrived. Null when it's already saved. */
+/** Saves a photo's or video's details once all its files have arrived. Null when it's already saved. */
 export async function savePhoto(s: Services, email: string, body: unknown): Promise<MyPhoto | null> {
   const input = fields(body);
   if (typeof input.id !== "string" || !ID.test(input.id)) throw new BadRequest("id isn't valid");
@@ -228,10 +250,12 @@ export async function savePhoto(s: Services, email: string, body: unknown): Prom
   const caption = parseCaption(input.caption);
   const typedPlace = parsePlace(input.place);
   const location = parseLocation(input.lat, input.lng);
+  const videoSeconds = parseVideoSeconds(input.videoSeconds);
 
   await checkAdding(s, body);
-  const arrived = await Promise.all(SIZES.map((size) => s.storage.exists(s.year, id, size)));
-  if (arrived.includes(false)) throw new BadRequest("The photo hasn't finished uploading");
+  const files: PhotoFile[] = videoSeconds ? [...SIZES, "clip"] : [...SIZES];
+  const arrived = await Promise.all(files.map((file) => s.storage.exists(s.year, id, file)));
+  if (arrived.includes(false)) throw new BadRequest(`The ${videoSeconds ? "video" : "photo"} hasn't finished uploading`);
 
   const photo: PhotoRecord = {
     _id: id,
@@ -243,6 +267,7 @@ export async function savePhoto(s: Services, email: string, body: unknown): Prom
     place: typedPlace ?? (location ? await s.findPlace(location.lat, location.lng) : null),
     lat: location?.lat ?? null,
     lng: location?.lng ?? null,
+    ...(videoSeconds && { videoSeconds, hasClip: true }),
     createdAt: new Date(),
   };
   return (await s.repo.insert(photo)) ? toMyPhoto(s, photo) : null;

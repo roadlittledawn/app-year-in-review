@@ -11,10 +11,10 @@ Every task also passes `npm run typecheck && npm run lint && npm test && npm run
   - Change: a function that cuts and converts a chosen part, and makes its still. Settle Safari's color and sound questions.
   - Verify: run it on all five samples in Safari and Chrome. Compare colors with macOS's own conversion, and check length, direction, sound and location data. Test sound starting by itself after one click. **Stop and agree on the fallback if Safari's colors can't be fixed.**
 
-- [ ] **2. feat(videos): store videos**
+- [x] **2. feat(videos): store videos**
   - Covers: R4, R6, N2, N4
-  - Change: add `kind` and `seconds`, accept them when saving, and hide videos whose file hasn't arrived
-  - Verify: service tests: length limits, unfinished uploads stay hidden, family links and previews include the new fields, and the other person's status shows no sign of videos
+  - Change: add `videoSeconds`, and save a video only once all its files have arrived
+  - Verify: service tests: length limits, unfinished uploads aren't saved, family links and previews include the length, and the other person's status shows no sign of videos
 
 - [ ] **3. feat(videos): add short videos from a computer**
   - Covers: R1, R2, R4, R5, R6, R12

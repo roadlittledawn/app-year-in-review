@@ -191,6 +191,69 @@ describe("Live Photo clips", () => {
   });
 });
 
+describe("videos", () => {
+  const video = (change: object = {}) => photo({ videoSeconds: 6.5, ...change });
+  const reveal = () => void (state = { ready: [ME, OTHER], revealedAt: new Date() });
+
+  it("gets an address for the video itself too", async () => {
+    expect(await presign(s, ME, { fingerprint: "a", video: true })).toMatchObject({ urls: { large: expect.any(String), clip: expect.stringContaining("/clip") } });
+    expect(await presign(s, ME, { fingerprint: "a" })).not.toHaveProperty("urls.clip");
+  });
+
+  it("is saved with its length, date and place, and plays in the preview and the show", async () => {
+    expect(await savePhoto(s, ME, video())).toMatchObject({
+      videoSeconds: 6.5, hasClip: true, takenAt: "2026-07-04T18:22:10", place: "Portland, Oregon", clipUrl: expect.stringContaining("/clip"),
+    });
+    reveal();
+    for (const { slides } of [await getPreview(s, ME), await getShow(s)]) {
+      expect(slides).toMatchObject([{ videoSeconds: 6.5, urls: { clip: expect.stringContaining("/clip") } }]);
+    }
+    // There's no switch for this on a video.
+    await editPhoto(s, ME, saved[0]._id, { playClip: false });
+    expect((await getShow(s)).slides[0].urls.clip).toBeDefined();
+  });
+
+  it("isn't saved at all until every file has arrived", async () => {
+    for (const file of ["clip", "large"]) {
+      missing = [file];
+      await expect(savePhoto(s, ME, video())).rejects.toThrow("video hasn't finished uploading");
+    }
+    expect(saved).toHaveLength(0);
+    expect((await getReview(s, ME)).photos).toEqual([]);
+  });
+
+  it("can be up to 30 seconds long", async () => {
+    await savePhoto(s, ME, video({ videoSeconds: 45.1 - 15.1 }));
+    expect(saved[0].videoSeconds).toBe(30);
+    for (const videoSeconds of [30.01, 0, -1, NaN, Infinity, "6", true]) {
+      await expect(savePhoto(s, ME, video({ videoSeconds }))).rejects.toBeInstanceOf(BadRequest);
+    }
+  });
+
+  it("is added once, and isn't taken for a photo from the same moment", async () => {
+    const takenAt = "2026-07-04T18:22:10";
+    await savePhoto(s, ME, video({ fingerprint: "a" }));
+    expect(await presign(s, ME, { fingerprint: "a", video: true })).toEqual({ duplicate: true });
+    const photos = [{ fingerprint: "a", takenAt, video: true }, { fingerprint: "b", takenAt, video: true }, { fingerprint: "c", takenAt }];
+    expect((await checkPhotos(s, ME, { photos })).results).toEqual(["added", "similar", "new"]);
+  });
+
+  it("gives the other person no hint before the reveal", async () => {
+    await savePhoto(s, ME, photo());
+    const before = JSON.stringify(await getReview(s, OTHER));
+    saved = [];
+    await savePhoto(s, ME, video());
+    expect(JSON.stringify(await getReview(s, OTHER))).toBe(before);
+    expect((await getPreview(s, OTHER)).slides).toEqual([]);
+  });
+
+  it("keeps photos free of anything about videos", async () => {
+    await savePhoto(s, ME, photo());
+    expect(saved[0]).not.toHaveProperty("videoSeconds");
+    expect((await getReview(s, ME)).photos[0].videoSeconds).toBeNull();
+  });
+});
+
 describe("switching a clip off", () => {
   beforeEach(async () => {
     for (const fingerprint of ["a", "b"]) {
