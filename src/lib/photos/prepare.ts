@@ -1,3 +1,4 @@
+import type { Item } from "./pairs";
 import type { PhotoSize } from "./types";
 
 const OUTPUTS: { size: PhotoSize; longest: number; quality: number }[] = [
@@ -18,6 +19,21 @@ export async function fingerprint(file: File): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
   return `sha256:${[...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
+
+const SAMPLE = 1024 * 1024;
+
+/**
+ * The same for a video, which may be too large to read whole: its size, and a piece from its
+ * start, middle and end.
+ */
+export async function videoFingerprint(file: File): Promise<string> {
+  if (!globalThis.crypto?.subtle || file.size <= 3 * SAMPLE) return fingerprint(file);
+  const middle = Math.floor((file.size - SAMPLE) / 2);
+  const pieces = new File([0, middle, file.size - SAMPLE].map((start) => file.slice(start, start + SAMPLE)), file.name);
+  return `video:${file.size}:${await fingerprint(pieces)}`;
+}
+
+export const itemFingerprint = ({ file, video }: Item<File>) => (video ? videoFingerprint(file) : fingerprint(file));
 
 async function open(url: string): Promise<HTMLImageElement> {
   const image = new Image();

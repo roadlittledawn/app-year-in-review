@@ -4,6 +4,8 @@ export interface Slide {
   takenAt: string | null;
   caption: string | null;
   place: string | null;
+  /** Only on videos, which play to their end. */
+  videoSeconds?: number | null;
 }
 
 export type Order = "earliest" | "latest";

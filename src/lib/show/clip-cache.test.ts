@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ClipCache } from "./clip-cache";
+import { ClipCache, clipsToKeep } from "./clip-cache";
 
 function setup(slow: string[] = []) {
   const released: string[] = [];
@@ -39,4 +39,12 @@ it("lets go of clips that are no longer near", async () => {
   cache.keep(["b", "c"]);
   await new Promise((resolve) => setTimeout(resolve, 5));
   expect(released).toEqual(["a"]);
+});
+
+it("gets videos ready sooner than Live Photos, whether or not those are on", () => {
+  const slides = [..."abcdefghij"].map((id) => ({ id, takenAt: null, caption: null, place: null, ...("afhj".includes(id) && { videoSeconds: 5 }) }));
+  expect(clipsToKeep(slides, 0, true).join("")).toBe("abcf");
+  expect(clipsToKeep(slides, 2, true).join("")).toBe("bcdefh");
+  expect(clipsToKeep(slides, 2, false).join("")).toBe("fh");
+  expect(clipsToKeep(slides, 9, false).join("")).toBe("j");
 });
