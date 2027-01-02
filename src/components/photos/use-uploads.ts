@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/auth/client";
+import { convertClip } from "@/lib/photos/convert-clip";
 import { pairFiles } from "@/lib/photos/pairs";
 import { fingerprint, resize } from "@/lib/photos/prepare";
 import { SIZES, type ClipPresignResponse, type MyPhoto, type PresignResponse } from "@/lib/photos/types";
@@ -21,6 +22,8 @@ export interface Upload {
 export interface LeftOut {
   unmatched: string[];
   unsupported: string[];
+  /** HEIC photos this browser can't open. */
+  heicCount: number;
 }
 
 const PARALLEL = 3;
@@ -36,28 +39,31 @@ async function send(url: string, type: string, body: Blob) {
  */
 export function useUploads(authBaseUrl: string, year: number, onSaved: (photo: MyPhoto) => void, onStarted: () => void) {
   const [uploads, setUploads] = useState<Upload[]>([]);
-  const [leftOut, setLeftOut] = useState<LeftOut>({ unmatched: [], unsupported: [] });
+  const [leftOut, setLeftOut] = useState<LeftOut>({ unmatched: [], unsupported: [], heicCount: 0 });
   const nextKey = useRef(0);
   const queue = useRef<Upload[]>([]);
   const active = useRef(0);
-  // Resizing is heavy on memory, so photos take turns even while others are sending.
-  const resizing = useRef<Promise<unknown>>(Promise.resolve());
+  // Resizing and converting are heavy on memory, so they take turns even while others are sending.
+  const lastTurn = useRef<Promise<unknown>>(Promise.resolve());
+  const takeTurn = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
+    const turn = lastTurn.current.then(work);
+    lastTurn.current = turn.catch(() => {});
+    return turn;
+  }, []);
 
   const addPhoto = useCallback(
     async (file: File, print: string, addToStartedShow: boolean): Promise<boolean> => {
       const target = await api<PresignResponse>(authBaseUrl, `/api/years/${year}/photos/presign`, { fingerprint: print, addToStartedShow });
       if (target.duplicate) return false;
       const metadata = await readMetadata(file);
-      const turn = resizing.current.then(() => resize(file));
-      resizing.current = turn.catch(() => {});
-      const blobs = await turn;
+      const blobs = await takeTurn(() => resize(file));
       await Promise.all(SIZES.map((size) => send(target.urls[size], "image/jpeg", blobs[size])));
       const body = { id: target.id, fingerprint: print, addToStartedShow, ...metadata };
       const { photo } = await api<{ photo: MyPhoto | null }>(authBaseUrl, `/api/years/${year}/photos`, body);
       if (photo) onSaved(photo);
       return photo !== null;
     },
-    [authBaseUrl, onSaved, year],
+    [authBaseUrl, onSaved, takeTurn, year],
   );
 
   /** The photo must be saved first: the clip is attached to it. */
@@ -68,12 +74,12 @@ export function useUploads(authBaseUrl: string, year: number, onSaved: (photo: M
         if (target.status === "attached") return false;
         throw new Error("Its photo is no longer here.");
       }
-      await send(target.url, "video/mp4", file);
+      await send(target.url, "video/mp4", await takeTurn(() => convertClip(file)));
       const { photo } = await api<{ photo: MyPhoto }>(authBaseUrl, `/api/years/${year}/photos/clip`, { fingerprint: print, addToStartedShow });
       onSaved(photo);
       return true;
     },
-    [authBaseUrl, onSaved, year],
+    [authBaseUrl, onSaved, takeTurn, year],
   );
 
   const run = useCallback(() => {
@@ -105,9 +111,9 @@ export function useUploads(authBaseUrl: string, year: number, onSaved: (photo: M
   }, [addClip, addPhoto, onStarted]);
 
   const add = useCallback(
-    (files: File[], addToStartedShow: boolean) => {
+    (files: File[], addToStartedShow: boolean, heicCount: number) => {
       const { items, unmatched, unsupported } = pairFiles(files);
-      setLeftOut({ unmatched: unmatched.map((f) => f.name), unsupported: unsupported.map((f) => f.name) });
+      setLeftOut({ unmatched: unmatched.map((f) => f.name), unsupported: unsupported.map((f) => f.name), heicCount });
       const added = items.map(
         (item): Upload => ({ ...item, addToStartedShow, key: nextKey.current++, status: "waiting", added: { photo: false, clip: false } }),
       );

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev -p 3010",
+    "dev:https": "scripts/dev-https.sh",
     "build": "next build",
     "start": "next start -p 3010",
     "typecheck": "next typegen && tsc --noEmit",
@@ -17,6 +18,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1200.0",
     "exifr": "^7.1.3",
     "jose": "^6.3.1",
+    "mediabunny": "^1.66.8",
     "mongodb": "^7.10.1",
     "next": "16.5.3",
     "react": "19.3.1",

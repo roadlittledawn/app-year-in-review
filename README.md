@@ -28,15 +28,19 @@ Each year has one link, which works until someone replaces it or turns it off. T
 
 ### Photos and Live Photos from a Mac
 
-The app takes JPEG or PNG photos and MP4 clips. Apple Photos exports originals as HEIC and MOV, so convert the exported folder first:
+1. In Apple Photos, select the photos and choose **File > Export > Export Unmodified Original**. Crops and edits made in Apple Photos aren't included.
+2. Open the app in **Safari**, press **Add photos**, and choose everything in the exported folder.
+3. Keep the page open and in view until it finishes. Safari converts Live Photo clips much more slowly when the page is hidden.
 
-```sh
-scripts/convert-export.sh "$HOME/Desktop/My export"   # needs ffmpeg for the clips
-```
+Live Photo clips are matched to photos by name and converted in the browser, which also removes their location data. Other browsers can't open HEIC photos, so they leave them out and say so.
 
-Then press **Add photos** and choose everything in the new "(converted)" folder. A clip is matched to the photo with the same name. Choosing the folder again adds only what's missing. To show a Live Photo as a still, open it and switch off **Play Live Photo in the show**.
+Choosing the folder again adds only what's missing. If a photo has the same date and time as one you've already added, perhaps from your phone, the app offers to skip it. Skipping it skips its clip too: to get the clip, delete the copy that's in the app, then add the exported one.
+
+To show a Live Photo as a still, open it and switch off **Play Live Photo in the show**. Clips play without sound.
 
 Phones offer photos only, and an iPhone sends just the still of a Live Photo.
+
+If Safari isn't an option, `scripts/convert-export.sh "$HOME/Desktop/My export"` makes a folder of JPEG photos and MP4 clips that any browser can add. It needs ffmpeg for the clips.
 
 ## Development
 
@@ -45,6 +49,7 @@ Needs Node 24. Copy `.env.example` to `.env.local` and fill it in with **test** 
 ```sh
 npm install
 npm run dev     # http://yearinreview.localtest.me:3010, with clang-auth running locally
+npm run dev:https # the same over https, which adding Live Photo clips needs
 npm run typecheck && npm run lint && npm test && npm run build
 ```
 
@@ -54,7 +59,7 @@ Netlify deploy previews can't show photos: they have no AWS keys, and the photo 
 
 `/family/*` is limited to about 60 visits a minute from each address, in `netlify.toml`.
 
-To sign in locally, clang-auth needs this app registered with the slug `yearinreview` and the origin `http://yearinreview.localtest.me:3010`, and a user with access to it who is also in `CONTRIBUTOR_EMAILS`.
+To sign in locally, clang-auth needs this app registered with the slug `yearinreview` and the origins `http://yearinreview.localtest.me:3010` and `https://yearinreview.localtest.me:3010`, and a user with access to it who is also in `CONTRIBUTOR_EMAILS`.
 
 A year exists once it has a record in the `reviews` collection. Every API address that deals with photos or the show names its year, as in `/api/years/2026/show`.
 
